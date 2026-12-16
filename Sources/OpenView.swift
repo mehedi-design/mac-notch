@@ -17,6 +17,8 @@ struct OpenView: View {
                 case .clipboard: ClipboardTab()
                 case .calendar: CalendarTab()
                 case .menubar: MenuBarTab()
+                case .launcher: LauncherTab()
+                case .timer: TimerTab()
                 case .note: NoteTab()
                 case .prayer: PrayerTab()
                 }
@@ -41,7 +43,7 @@ struct OpenView: View {
                     } label: {
                         Image(systemName: tab.icon)
                             .font(.system(size: 12, weight: .semibold))
-                            .frame(width: 27, height: 22)
+                            .frame(width: 26, height: 22)
                             .background(vm.tab == tab ? Color.white.opacity(0.18) : .clear,
                                         in: RoundedRectangle(cornerRadius: 7))
                             .foregroundStyle(vm.tab == tab ? Color.white : Color.white.opacity(0.55))
@@ -58,6 +60,7 @@ struct OpenView: View {
                 BatteryBadge()
                 Menu {
                     Button("Settings…") { vm.openSettings?() }
+                    Button("About NotchAll") { vm.openAbout?() }
                     Divider()
                     Button("Quit NotchAll") { NSApp.terminate(nil) }
                 } label: {
@@ -249,10 +252,19 @@ struct NoLocationView: View {
 struct StatsCard: View {
     @EnvironmentObject var stats: SystemStats
     @EnvironmentObject var battery: BatteryMonitor
+    @EnvironmentObject var net: NetSpeedMonitor
 
     var body: some View {
         Card {
-            VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 5) {
+                    Image(systemName: "network").font(.system(size: 10)).foregroundStyle(.cyan)
+                    Text("↓ " + NetSpeedMonitor.format(net.down)).font(.system(size: 11, weight: .semibold))
+                    Spacer()
+                    Text("↑ " + NetSpeedMonitor.format(net.up)).font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+                .monospacedDigit()
                 StatRow(icon: "cpu", title: "CPU", value: "\(Int(stats.cpu * 100))%",
                         fraction: stats.cpu, color: stats.cpu > 0.8 ? .red : .cyan)
                 StatRow(icon: "memorychip", title: "RAM",

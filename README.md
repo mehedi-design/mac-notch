@@ -70,6 +70,19 @@ open -g "notchall://progress?id=export&done=1"                            # fini
 ### 🔋 Battery alerts
 - The notch drops down when you plug in or unplug, at 20% and 10%, and when fully charged
 
+### ⏱ Timer & Pomodoro
+- Quick timers (1 min to 1 hour) and Pomodoro (25 min focus, 5 min break, a long break after 4)
+- The countdown shows beside the notch; when time is up an alarm keeps ringing until you press **Stop** (or Snooze 5 min)
+
+### 🔊 Volume & brightness in the notch
+- Change the volume or screen brightness and a small bar slides out of the notch, like on an iPhone
+
+### 🚀 Favorite apps & folders
+- Drag apps, folders or files into the Favorites tab and open them with one click from the notch
+
+### 📶 Internet speed
+- Live upload and download speed beside the notch and on the Home tab
+
 ### ☕ Keep Mac awake
 - One click in the notch keeps your Mac and display awake (like `caffeinate`), for 30 min, 1 h, 2 h, 5 h or until you turn it off
 
@@ -145,6 +158,11 @@ GitHub Actions builds a universal app and publishes the release. Everyone's Notc
 - macOS 15.4+ hides "now playing" from third-party apps. NotchAll uses the open-source [MediaRemote Adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3-Clause), which reads it through the system's own `/usr/bin/perl`. If a future macOS breaks this, NotchAll falls back to Spotify and Apple Music only.
 - Prayer times are calculated on your Mac, no internet needed. Local mosque timetables can differ by a few minutes.
 - Nothing is collected or sent anywhere. The only network requests are the update check (GitHub) and, in the Spotify fallback mode, album art from Spotify.
+
+## About the author
+
+NotchAll is made by **Nirob Islam** (Md. Nurunnabi Islam Nirob) in Bogura, Bangladesh.
+[Website](https://www.nirobislam.com) · [Email](mailto:nirob@nirobislam.com) · [Facebook](https://www.facebook.com/mdnurunnabiislamniroob) · [YouTube](https://www.youtube.com/@mdnurunnabiislamnirob) · [Instagram](https://www.instagram.com/niru_bhai_0) · [LinkedIn](https://www.linkedin.com/in/md-nurunnabi-islam-nirob-941848213) · [X](https://x.com/nirob_islambd) · [TikTok](https://www.tiktok.com/@niru.vai)
 
 ## License
 

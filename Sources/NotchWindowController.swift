@@ -40,6 +40,7 @@ final class NotchWindowController {
         position()
         panel.orderFrontRegardless()
         vm.requestClose = { [weak self] in self?.close() }
+        vm.openNow = { [weak self] in self?.open() }
 
         timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
             self?.tick()
@@ -82,7 +83,7 @@ final class NotchWindowController {
             }
         case .open:
             let r = rect(width: vm.openSize.width + 24, height: vm.openSize.height + 14)
-            if r.contains(p) {
+            if r.contains(p) || vm.pinned {
                 leaveStart = nil
             } else if let s = leaveStart {
                 if Date().timeIntervalSince(s) > 0.35 { close() }

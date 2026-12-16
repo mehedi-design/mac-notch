@@ -6,7 +6,7 @@ enum NotchState: Equatable {
 }
 
 enum NotchTab: String, CaseIterable {
-    case home, shelf, clipboard, calendar, menubar, note, prayer
+    case home, shelf, clipboard, calendar, menubar, launcher, timer, note, prayer
 
     var icon: String {
         switch self {
@@ -15,6 +15,8 @@ enum NotchTab: String, CaseIterable {
         case .clipboard: return "doc.on.clipboard.fill"
         case .calendar: return "calendar"
         case .menubar: return "menubar.rectangle"
+        case .launcher: return "square.grid.2x2.fill"
+        case .timer: return "timer"
         case .note: return "note.text"
         case .prayer: return "moon.stars.fill"
         }
@@ -27,6 +29,8 @@ enum NotchTab: String, CaseIterable {
         case .clipboard: return "Clipboard"
         case .calendar: return "Calendar"
         case .menubar: return "Hidden menu bar icons"
+        case .launcher: return "Favorite apps & folders"
+        case .timer: return "Timer & Pomodoro"
         case .note: return "Note"
         case .prayer: return "Prayer"
         }
@@ -37,6 +41,7 @@ struct PeekMessage: Equatable {
     var icon: String
     var text: String
     var color: Color
+    var level: Double? = nil     // shows a bar (volume / brightness)
 }
 
 enum NotchGeometry {
@@ -62,19 +67,27 @@ final class NotchViewModel: ObservableObject {
     @Published var hasNotch = true
     @Published var extraHeight: CGFloat = 0
     @Published var dropTargeted = false
+    /// While true the panel stays open even when the mouse leaves (alarm ringing).
+    @Published var pinned = false
 
-    static let canvas = CGSize(width: 860, height: 340)
+    static let canvas = CGSize(width: 920, height: 340)
     static let wing: CGFloat = 38
 
     var openSettings: (() -> Void)?
     var requestClose: (() -> Void)?
+    var openAbout: (() -> Void)?
     private var peekWork: DispatchWorkItem?
 
-    var openSize: CGSize { CGSize(width: 720, height: 210 + extraHeight) }
+    var openSize: CGSize { CGSize(width: 780, height: 210 + extraHeight) }
 
     var peekSize: CGSize {
-        CGSize(width: max(notchSize.width + 2 * Self.wing, 380), height: notchSize.height + 34)
+        if peek?.level != nil {
+            return CGSize(width: max(notchSize.width + 2 * Self.wing, 340), height: notchSize.height + 30)
+        }
+        return CGSize(width: max(notchSize.width + 2 * Self.wing, 380), height: notchSize.height + 34)
     }
+
+    var openNow: (() -> Void)?
 
     func showPeek(_ message: PeekMessage, seconds: Double = 3.5) {
         guard state != .open else { return }

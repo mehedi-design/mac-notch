@@ -34,11 +34,14 @@ struct NotchRootView: View {
     @EnvironmentObject var shelf: ShelfStore
     @EnvironmentObject var privacy: PrivacyMonitor
     @EnvironmentObject var keepAwake: KeepAwake
+    @EnvironmentObject var timer: TimerService
+    @EnvironmentObject var favorites: FavoritesStore
     @AppStorage("alwaysWings") private var alwaysWings = false
+    @AppStorage("netSpeedWing") private var netSpeedWing = true
 
     private var wingsVisible: Bool {
-        (music.track?.playing ?? false) || !progress.items.isEmpty || alwaysWings
-            || privacy.cameraOn || privacy.micOn || keepAwake.isOn
+        (music.track?.playing ?? false) || !progress.items.isEmpty || alwaysWings || netSpeedWing
+            || privacy.cameraOn || privacy.micOn || keepAwake.isOn || timer.active
     }
 
     private var size: CGSize {
@@ -79,7 +82,7 @@ struct NotchRootView: View {
             return true
         }
         .onChange(of: vm.dropTargeted) { _, targeted in
-            if targeted { vm.tab = .shelf }
+            if targeted && vm.tab != .launcher { vm.tab = .shelf }
         }
     }
 
@@ -92,11 +95,23 @@ struct NotchRootView: View {
             if let peek = vm.peek {
                 VStack(spacing: 0) {
                     Spacer().frame(height: vm.notchSize.height)
-                    HStack(spacing: 8) {
-                        Image(systemName: peek.icon).foregroundStyle(peek.color)
-                        Text(peek.text).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    if let level = peek.level {
+                        HStack(spacing: 10) {
+                            Image(systemName: peek.icon).font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(peek.color).frame(width: 20)
+                            ThinBar(value: level, color: peek.color).frame(height: 6)
+                            Text("\(Int((level * 100).rounded()))").font(.system(size: 12, weight: .semibold))
+                                .monospacedDigit().frame(width: 28, alignment: .trailing)
+                        }
+                        .padding(.horizontal, 22)
+                        .frame(height: 26)
+                    } else {
+                        HStack(spacing: 8) {
+                            Image(systemName: peek.icon).foregroundStyle(peek.color)
+                            Text(peek.text).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        }
+                        .frame(height: 30)
                     }
-                    .frame(height: 30)
                 }
                 .transition(.opacity)
             }
@@ -111,8 +126,12 @@ struct NotchRootView: View {
             _ = p.loadObject(ofClass: URL.self) { url, _ in
                 guard let url else { return }
                 DispatchQueue.main.async {
-                    shelf.add([url])
-                    vm.tab = .shelf
+                    if vm.tab == .launcher {
+                        favorites.add([url])
+                    } else {
+                        shelf.add([url])
+                        vm.tab = .shelf
+                    }
                 }
             }
         }
@@ -123,8 +142,11 @@ struct NotchRootView: View {
 
 struct ClosedWings: View {
     @AppStorage("showPrayer") private var showPrayer = true
+    @AppStorage("netSpeedWing") private var netSpeedWing = true
     @EnvironmentObject var privacy: PrivacyMonitor
     @EnvironmentObject var keepAwake: KeepAwake
+    @EnvironmentObject var timer: TimerService
+    @EnvironmentObject var net: NetSpeedMonitor
     let notchWidth: CGFloat
     let height: CGFloat
     @EnvironmentObject var music: MusicService
@@ -140,7 +162,13 @@ struct ClosedWings: View {
     }
 
     @ViewBuilder private var left: some View {
-        if let t = music.track, t.playing {
+        if timer.ringing {
+            Image(systemName: "alarm.fill").font(.system(size: 12)).foregroundStyle(.orange)
+                .symbolEffect(.pulse, options: .repeating)
+        } else if timer.active {
+            Image(systemName: timer.isPomodoro ? "brain.head.profile" : "timer")
+                .font(.system(size: 11)).foregroundStyle(timer.mode == .focus ? Color.red : Color.orange)
+        } else if let t = music.track, t.playing {
             ArtworkView(image: music.artwork ?? music.appIcon, size: 20, radius: 5)
         } else if keepAwake.isOn {
             Image(systemName: "cup.and.saucer.fill").font(.system(size: 11)).foregroundStyle(.yellow)
@@ -152,7 +180,12 @@ struct ClosedWings: View {
     }
 
     @ViewBuilder private var right: some View {
-        if privacy.cameraOn || privacy.micOn {
+        if timer.active {
+            Text(timer.ringing ? "Done" : TimerService.clock(timer.remaining))
+                .font(.system(size: 10, weight: .bold)).monospacedDigit()
+                .foregroundStyle(timer.ringing ? Color.orange : Color.white)
+                .minimumScaleFactor(0.6).lineLimit(1)
+        } else if privacy.cameraOn || privacy.micOn {
             HStack(spacing: 4) {
                 if privacy.cameraOn { Circle().fill(Color.green).frame(width: 7, height: 7) }
                 if privacy.micOn { Circle().fill(Color.orange).frame(width: 7, height: 7) }
@@ -170,6 +203,14 @@ struct ClosedWings: View {
             }
         } else if let t = music.track, t.playing {
             Equalizer()
+        } else if netSpeedWing {
+            VStack(alignment: .trailing, spacing: -1) {
+                Text("↑" + NetSpeedMonitor.format(net.up, short: true))
+                Text("↓" + NetSpeedMonitor.format(net.down, short: true))
+            }
+            .font(.system(size: 8.5, weight: .semibold)).monospacedDigit()
+            .foregroundStyle(.white.opacity(0.85))
+            .lineLimit(1).minimumScaleFactor(0.7)
         } else if showPrayer, let t = prayer.nextTime {
             Text(Fmt.short(t.timeIntervalSinceNow))
                 .font(.system(size: 10, weight: .semibold))

@@ -31,6 +31,8 @@ struct SettingsView: View {
     @AppStorage("clipboardHistory") private var clipboardHistory = true
     @AppStorage("privacyAlerts") private var privacyAlerts = true
     @AppStorage("calendarLead") private var calendarLead = 5
+    @AppStorage("notchHUD") private var notchHUD = true
+    @AppStorage("netSpeedWing") private var netSpeedWing = true
     @AppStorage("alwaysWings") private var alwaysWings = false
     @AppStorage("batteryAlerts") private var batteryAlerts = true
     @AppStorage("prayerAlerts") private var prayerAlerts = true
@@ -82,6 +84,8 @@ struct SettingsView: View {
 
             Section("Notch") {
                 Toggle("Always show info beside the notch", isOn: $alwaysWings)
+                Toggle("Show internet speed beside the notch", isOn: $netSpeedWing)
+                Toggle("Show volume and brightness in the notch", isOn: $notchHUD)
                 Toggle("Battery alerts (charger, low, full)", isOn: $batteryAlerts)
                 Toggle("Alert when the camera or microphone turns on", isOn: $privacyAlerts)
                 Toggle("Put new screenshots on the Shelf", isOn: $screenshotShelf)
@@ -139,6 +143,24 @@ struct SettingsView: View {
                 }
                 if !updater.status.isEmpty {
                     Text(updater.status).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
+            Section("About") {
+                HStack(spacing: 12) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 44, height: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("NotchAll \(updater.currentVersion)").font(.headline)
+                        Text("Made by \(Author.name) (\(Author.fullName))").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+                    ForEach(Author.links.indices, id: \.self) { i in
+                        let link = Author.links[i]
+                        Link(destination: link.2) {
+                            Label(link.0, systemImage: link.1).font(.caption).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
                 }
             }
 

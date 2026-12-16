@@ -19,6 +19,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let calendar = CalendarService()
     let menuItems = MenuBarItemsService()
     let notesSync = NotesSync()
+    let timer = TimerService()
+    let hud = HUDMonitor()
+    let favorites = FavoritesStore()
+    let net = NetSpeedMonitor()
+    private var aboutWindow: NSWindow?
     let settingsModel = SettingsModel()
 
     private var controller: NotchWindowController?
@@ -51,9 +56,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .environmentObject(calendar)
             .environmentObject(menuItems)
             .environmentObject(notesSync)
+            .environmentObject(timer)
+            .environmentObject(favorites)
+            .environmentObject(net)
         controller = NotchWindowController(vm: vm, root: root)
 
         vm.openSettings = { [weak self] in self?.showSettings() }
+        vm.openAbout = { [weak self] in self?.showAbout() }
+
+        timer.onRing = { [weak self] in
+            guard let self else { return }
+            self.vm.tab = .timer
+            self.vm.pinned = true
+            self.vm.openNow?()
+        }
+        timer.onStopRinging = { [weak self] in self?.vm.pinned = false }
+
+        hud.onChange = { [weak self] kind, level, muted in
+            guard let self else { return }
+            switch kind {
+            case .brightness:
+                let icon = level < 0.33 ? "sun.min.fill" : "sun.max.fill"
+                self.vm.showPeek(PeekMessage(icon: icon, text: "Brightness", color: .yellow, level: level), seconds: 1.4)
+            case .volume, .mute:
+                let icon = muted || level <= 0.001 ? "speaker.slash.fill"
+                    : level < 0.34 ? "speaker.wave.1.fill" : level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+                self.vm.showPeek(PeekMessage(icon: icon, text: "Volume", color: muted ? .gray : .white,
+                                             level: muted ? 0 : level), seconds: 1.4)
+            }
+        }
 
         location.onChange = { [weak self] in self?.prayer.refresh() }
         location.objectWillChange
@@ -147,6 +178,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let s = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
               let url = URL(string: s) else { return }
         progress.handle(url: url)
+    }
+
+    func showAbout() {
+        if aboutWindow == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 520),
+                             styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            w.title = "About NotchAll"
+            w.isReleasedWhenClosed = false
+            w.contentView = NSHostingView(rootView: AboutView(version: updater.currentVersion))
+            w.center()
+            aboutWindow = w
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        aboutWindow?.makeKeyAndOrderFront(nil)
     }
 
     func showSettings() {
