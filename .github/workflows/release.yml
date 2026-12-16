@@ -21,6 +21,8 @@ permissions:
 jobs:
   release:
     runs-on: macos-15-intel   # arm64 runners are often out of capacity; this still builds a universal app
+    env:
+      SIGNING_P12: ${{ secrets.SIGNING_P12 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -37,6 +39,24 @@ jobs:
           fi
         env:
           GH_TOKEN: ${{ github.token }}
+
+      - name: Import signing certificate
+        if: steps.v.outputs.exists == 'false' && env.SIGNING_P12 != ''
+        run: |
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          echo "$SIGNING_P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security create-keychain -p ci "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p ci "$KC"
+          security import "$RUNNER_TEMP/signing.p12" -k "$KC" -P notchall -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ci "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security find-certificate -c "NotchAll Code Signing" -p "$KC" > "$RUNNER_TEMP/signing.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/signing.pem"
+          HASH=$(security find-identity -v -p codesigning "$KC" | awk '/NotchAll Code Signing/ {print $2; exit}')
+          [ -n "$HASH" ] || { echo "Signing identity not found"; security find-identity -p codesigning "$KC"; exit 1; }
+          echo "SIGN_IDENTITY=$HASH" >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/signing.p12"
 
       - name: Build app
         if: steps.v.outputs.exists == 'false'

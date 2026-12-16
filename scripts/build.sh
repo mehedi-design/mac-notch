@@ -10,6 +10,12 @@ for a in "$@"; do [ "$a" = "--install" ] && INSTALL=true; done
 [ "$VERSION" = "--install" ] && VERSION=""
 
 APP="NotchAll.app"
+
+# Signing: releases are signed with NotchAll's own permanent certificate, so macOS
+# keeps permissions (Accessibility, Automation…) across updates. Without it
+# (local builds), the app is ad-hoc signed.
+SIGN_ID="${SIGN_IDENTITY:--}"
+echo "🔏 Signing identity: $([ "$SIGN_ID" = "-" ] && echo "ad-hoc" || echo "$SIGN_ID")"
 OUT="build/$APP"
 rm -rf build dist && mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources" dist
 
@@ -44,7 +50,7 @@ if command -v cmake >/dev/null 2>&1; then
   cp -R "$FW" "$OUT/Contents/Resources/"
   cp build/mra/bin/mediaremote-adapter.pl "$OUT/Contents/Resources/"
   cp build/mra/LICENSE "$OUT/Contents/Resources/MediaRemoteAdapter-LICENSE.txt"
-  codesign --force -s - "$OUT/Contents/Resources/MediaRemoteAdapter.framework"
+  codesign --force -s "$SIGN_ID" "$OUT/Contents/Resources/MediaRemoteAdapter.framework"
 else
   echo "⚠️  cmake not found (brew install cmake): building without the adapter,"
   echo "    so only Spotify and Apple Music will show in the notch."
@@ -57,7 +63,8 @@ if [ -n "$VERSION" ]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" "$OUT/Contents/Info.plist"
 fi
 
-codesign --force --deep -s - "$OUT"
+codesign --force --deep -s "$SIGN_ID" "$OUT"
+codesign -dr - "$OUT" 2>&1 | grep designated || true
 ditto -c -k --keepParent "$OUT" dist/NotchAll.zip
 echo "✅ Built $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$OUT/Contents/Info.plist") → dist/NotchAll.zip"
 
