@@ -3,6 +3,7 @@ name: Release
 # Bump CFBundleShortVersionString in Resources/Info.plist and push to main:
 # this workflow builds a universal app and publishes a GitHub Release (vX.Y.Z).
 # Installed copies of NotchAll then update themselves automatically.
+# If a run fails because no runner was available, just re-run it.
 
 on:
   push:
