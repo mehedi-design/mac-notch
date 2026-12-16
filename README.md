@@ -58,6 +58,8 @@ open -g "notchall://progress?id=export&done=1"                            # fini
 
 ### 📝 Quick note
 - A scratchpad in the notch, saved automatically
+- **Auto-save to Notes**: keeps the note synced to the Apple Notes app (so it's on your iPhone too), or save it with one click
+- **New** starts a fresh note; the old one stays in Notes
 
 ### 🔋 Battery alerts
 - The notch drops down when you plug in or unplug, at 20% and 10%, and when fully charged

@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let clipboard = ClipboardHistory()
     let calendar = CalendarService()
     let menuItems = MenuBarItemsService()
+    let notesSync = NotesSync()
     let settingsModel = SettingsModel()
 
     private var controller: NotchWindowController?
@@ -49,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .environmentObject(clipboard)
             .environmentObject(calendar)
             .environmentObject(menuItems)
+            .environmentObject(notesSync)
         controller = NotchWindowController(vm: vm, root: root)
 
         vm.openSettings = { [weak self] in self?.showSettings() }

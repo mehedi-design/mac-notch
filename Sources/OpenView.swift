@@ -412,6 +412,7 @@ struct ShelfItemView: View {
 
 struct NoteTab: View {
     @AppStorage("quickNote") private var note = ""
+    @EnvironmentObject var notes: NotesSync
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -420,6 +421,7 @@ struct NoteTab: View {
                     .font(.system(size: 13))
                     .scrollContentBackground(.hidden)
                     .padding(6)
+                    .onChange(of: note) { _, text in notes.textChanged(text) }
                 if note.isEmpty {
                     Text("Jot something down…")
                         .font(.system(size: 13)).foregroundStyle(.white.opacity(0.35))
@@ -429,15 +431,34 @@ struct NoteTab: View {
             }
             .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-            HStack {
-                Text("\(note.count) characters · saved automatically")
-                    .font(.system(size: 10)).foregroundStyle(.white.opacity(0.45))
+            HStack(spacing: 12) {
+                Toggle(isOn: Binding(get: { notes.autoSave }, set: { notes.autoSave = $0 })) {
+                    Text("Auto-save to Notes").font(.system(size: 11))
+                }
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .help("Saves this note to the Notes app a few seconds after you stop typing")
+
+                Text(notes.status.isEmpty ? "\(note.count) characters" : notes.status)
+                    .font(.system(size: 10)).lineLimit(1)
+                    .foregroundStyle(notes.status.hasPrefix("Couldn't") ? Color.orange : Color.white.opacity(0.45))
+                    .help(notes.status)
                 Spacer()
+                if !notes.autoSave {
+                    Button { notes.saveNow(note) } label: { Label("Save to Notes", systemImage: "square.and.arrow.down") }
+                        .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || notes.working)
+                }
+                Button { notes.openInNotes() } label: { Label("Open", systemImage: "note.text") }
+                    .help("Open in the Notes app")
                 Button {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(note, forType: .string)
                 } label: { Label("Copy", systemImage: "doc.on.doc") }
-                Button { note = "" } label: { Label("Clear", systemImage: "trash") }
+                Button {
+                    notes.startNewNote()
+                    note = ""
+                } label: { Label("New", systemImage: "square.and.pencil") }
+                    .help("Start a new note. The old one stays in Notes if it was saved.")
             }
             .buttonStyle(.plain)
             .font(.system(size: 11))
