@@ -12,6 +12,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let progress = ProgressCenter()
     let shelf = ShelfStore()
     let updater = Updater()
+    let keepAwake = KeepAwake()
+    let privacy = PrivacyMonitor()
+    let screenshots = ScreenshotWatcher()
+    let clipboard = ClipboardHistory()
+    let calendar = CalendarService()
+    let menuItems = MenuBarItemsService()
     let settingsModel = SettingsModel()
 
     private var controller: NotchWindowController?
@@ -38,6 +44,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .environmentObject(battery)
             .environmentObject(progress)
             .environmentObject(shelf)
+            .environmentObject(keepAwake)
+            .environmentObject(privacy)
+            .environmentObject(clipboard)
+            .environmentObject(calendar)
+            .environmentObject(menuItems)
         controller = NotchWindowController(vm: vm, root: root)
 
         vm.openSettings = { [weak self] in self?.showSettings() }
@@ -76,6 +87,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] h in self?.vm.extraHeight = h }
             .store(in: &bag)
 
+        privacy.onStart = { [weak self] cam, mic, apps in
+            guard let self, self.enabled("privacyAlerts") else { return }
+            let who = apps.isEmpty ? "" : " · " + apps.joined(separator: ", ")
+            if cam && mic {
+                self.vm.showPeek(PeekMessage(icon: "video.fill", text: "Camera & microphone on" + who, color: .green))
+            } else if cam {
+                self.vm.showPeek(PeekMessage(icon: "video.fill", text: "Camera is on", color: .green))
+            } else {
+                self.vm.showPeek(PeekMessage(icon: "mic.fill", text: "Microphone in use" + who, color: .orange))
+            }
+        }
+
+        screenshots.onNew = { [weak self] url in
+            guard let self else { return }
+            self.shelf.add([url])
+            let isVideo = ["mov", "mp4"].contains(url.pathExtension.lowercased())
+            self.vm.showPeek(PeekMessage(icon: isVideo ? "record.circle" : "camera.viewfinder",
+                                         text: (isVideo ? "Recording" : "Screenshot") + " added to Shelf — drag it anywhere",
+                                         color: .cyan))
+        }
+
+        calendar.onSoon = { [weak self] item, now in
+            guard let self else { return }
+            let color = item.color.map { Color(nsColor: $0) } ?? .cyan
+            if item.isReminder {
+                self.vm.showPeek(PeekMessage(icon: "checklist", text: "Reminder: \(item.title)", color: color), seconds: 8)
+            } else if now {
+                self.vm.showPeek(PeekMessage(icon: item.joinURL != nil ? "video.fill" : "calendar",
+                                             text: "Starting now: \(item.title)", color: color), seconds: 8)
+            } else if let s = item.start {
+                self.vm.showPeek(PeekMessage(icon: item.joinURL != nil ? "video.fill" : "calendar",
+                                             text: "\(item.title) in \(Fmt.countdown(s.timeIntervalSinceNow))", color: color), seconds: 8)
+            }
+        }
+
         updater.onAvailable = { [weak self] v in
             self?.vm.showPeek(PeekMessage(icon: "arrow.down.circle.fill", text: "NotchAll \(v) is available — see Settings", color: .cyan), seconds: 6)
         }
@@ -105,9 +151,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindow == nil {
             let view = SettingsView(model: settingsModel)
                 .environmentObject(prayer)
+                .environmentObject(clipboard)
+                .environmentObject(calendar)
+                .environmentObject(menuItems)
                 .environmentObject(location)
                 .environmentObject(updater)
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 640),
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 700),
                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.title = "NotchAll Settings"
             w.isReleasedWhenClosed = false

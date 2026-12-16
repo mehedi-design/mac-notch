@@ -6,12 +6,15 @@ enum NotchState: Equatable {
 }
 
 enum NotchTab: String, CaseIterable {
-    case home, shelf, note, prayer
+    case home, shelf, clipboard, calendar, menubar, note, prayer
 
     var icon: String {
         switch self {
         case .home: return "house.fill"
         case .shelf: return "tray.full.fill"
+        case .clipboard: return "doc.on.clipboard.fill"
+        case .calendar: return "calendar"
+        case .menubar: return "menubar.rectangle"
         case .note: return "note.text"
         case .prayer: return "moon.stars.fill"
         }
@@ -21,6 +24,9 @@ enum NotchTab: String, CaseIterable {
         switch self {
         case .home: return "Home"
         case .shelf: return "Shelf"
+        case .clipboard: return "Clipboard"
+        case .calendar: return "Calendar"
+        case .menubar: return "Hidden menu bar icons"
         case .note: return "Note"
         case .prayer: return "Prayer"
         }
@@ -57,13 +63,14 @@ final class NotchViewModel: ObservableObject {
     @Published var extraHeight: CGFloat = 0
     @Published var dropTargeted = false
 
-    static let canvas = CGSize(width: 780, height: 330)
+    static let canvas = CGSize(width: 860, height: 340)
     static let wing: CGFloat = 38
 
     var openSettings: (() -> Void)?
+    var requestClose: (() -> Void)?
     private var peekWork: DispatchWorkItem?
 
-    var openSize: CGSize { CGSize(width: 660, height: 200 + extraHeight) }
+    var openSize: CGSize { CGSize(width: 720, height: 210 + extraHeight) }
 
     var peekSize: CGSize {
         CGSize(width: max(notchSize.width + 2 * Self.wing, 380), height: notchSize.height + 34)

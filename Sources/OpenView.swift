@@ -14,6 +14,9 @@ struct OpenView: View {
                 switch vm.tab {
                 case .home: HomeTab()
                 case .shelf: ShelfTab(targeted: vm.dropTargeted)
+                case .clipboard: ClipboardTab()
+                case .calendar: CalendarTab()
+                case .menubar: MenuBarTab()
                 case .note: NoteTab()
                 case .prayer: PrayerTab()
                 }
@@ -31,14 +34,14 @@ struct OpenView: View {
 
     private var header: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 4) {
+            HStack(spacing: 3) {
                 ForEach(NotchTab.allCases.filter { showPrayer || $0 != .prayer }, id: \.self) { tab in
                     Button {
                         vm.tab = tab
                     } label: {
                         Image(systemName: tab.icon)
                             .font(.system(size: 12, weight: .semibold))
-                            .frame(width: 30, height: 22)
+                            .frame(width: 27, height: 22)
                             .background(vm.tab == tab ? Color.white.opacity(0.18) : .clear,
                                         in: RoundedRectangle(cornerRadius: 7))
                             .foregroundStyle(vm.tab == tab ? Color.white : Color.white.opacity(0.55))
@@ -50,6 +53,8 @@ struct OpenView: View {
             .padding(.leading, 18)
             Spacer(minLength: vm.notchSize.width + 10)
             HStack(spacing: 10) {
+                PrivacyDots()
+                KeepAwakeButton()
                 BatteryBadge()
                 Menu {
                     Button("Settings…") { vm.openSettings?() }

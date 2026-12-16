@@ -6,7 +6,7 @@
 
 <p align="center">
   A free, open-source app that turns your <b>MacBook notch</b> into a useful little control center.<br>
-  Music, prayer times, CPU & RAM, progress bars, a file shelf, quick notes and battery alerts, all in the notch.<br>
+  Music from any app, meetings, clipboard history, screenshots, hidden menu bar icons, prayer times, CPU & RAM and more, all in the notch.<br>
   <a href="https://github.com/niruvai/notchall/releases/latest/download/NotchAll.zip"><b>Download</b></a>
 </p>
 
@@ -62,6 +62,29 @@ open -g "notchall://progress?id=export&done=1"                            # fini
 ### 🔋 Battery alerts
 - The notch drops down when you plug in or unplug, at 20% and 10%, and when fully charged
 
+### ☕ Keep Mac awake
+- One click in the notch keeps your Mac and display awake (like `caffeinate`), for 30 min, 1 h, 2 h, 5 h or until you turn it off
+
+### 🛡 Camera & microphone guard
+- A green dot (camera) or orange dot (mic) appears beside the notch while they're in use
+- The notch tells you when they turn on, and which app is using the microphone (macOS 14.4+)
+
+### 📸 Screenshot shelf
+- Every new screenshot or screen recording lands on the Shelf, ready to drag into any app
+
+### 📋 Clipboard history
+- The last 100 texts you copied, searchable; click one to copy it again
+- Stored only on your Mac; passwords from password managers are skipped
+
+### 📅 Meetings, events & reminders
+- What's coming up today and tomorrow from all your calendars (iCloud, Google, Outlook…) and Reminders
+- **Join** button for Zoom, Google Meet, Teams, Webex links
+- A heads-up in the notch a few minutes before each event, and when reminders are due
+
+### 🫥 Icons hidden behind the notch
+- A full menu bar hides some icons behind the notch. NotchAll lists them so you can click them again
+- Needs Accessibility access (System Settings › Privacy & Security › Accessibility)
+
 ### 🔄 Auto-update
 - NotchAll checks GitHub Releases and updates itself (you can turn this off in Settings)
 
@@ -80,6 +103,10 @@ On first launch macOS will ask for:
 - **Location**: for accurate prayer times (optional, you can type a city instead)
 - **Automation for Spotify / Music**: only if the now-playing adapter isn't available
 - **Downloads folder**: to show download progress
+- **Desktop folder**: to put new screenshots on the Shelf
+- **Calendars & Reminders** (only when you click Connect): for upcoming events
+- **Accessibility** (only if you use it): to show menu bar icons hidden behind the notch.
+  Because NotchAll isn't signed with a paid Apple certificate, macOS may ask again after an update: turn NotchAll off and on in Accessibility settings.
 
 Works on any Mac with macOS 14 Sonoma or later. On Macs without a notch it shows a small virtual notch at the top of the screen.
 

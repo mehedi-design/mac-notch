@@ -39,6 +39,7 @@ final class NotchWindowController {
 
         position()
         panel.orderFrontRegardless()
+        vm.requestClose = { [weak self] in self?.close() }
 
         timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
             self?.tick()

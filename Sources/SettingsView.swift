@@ -24,6 +24,13 @@ struct SettingsView: View {
     @EnvironmentObject var prayer: PrayerService
     @EnvironmentObject var location: LocationService
     @EnvironmentObject var updater: Updater
+    @EnvironmentObject var clipboard: ClipboardHistory
+    @EnvironmentObject var calendar: CalendarService
+    @EnvironmentObject var menuItems: MenuBarItemsService
+    @AppStorage("screenshotShelf") private var screenshotShelf = true
+    @AppStorage("clipboardHistory") private var clipboardHistory = true
+    @AppStorage("privacyAlerts") private var privacyAlerts = true
+    @AppStorage("calendarLead") private var calendarLead = 5
     @AppStorage("alwaysWings") private var alwaysWings = false
     @AppStorage("batteryAlerts") private var batteryAlerts = true
     @AppStorage("prayerAlerts") private var prayerAlerts = true
@@ -76,6 +83,46 @@ struct SettingsView: View {
             Section("Notch") {
                 Toggle("Always show info beside the notch", isOn: $alwaysWings)
                 Toggle("Battery alerts (charger, low, full)", isOn: $batteryAlerts)
+                Toggle("Alert when the camera or microphone turns on", isOn: $privacyAlerts)
+                Toggle("Put new screenshots on the Shelf", isOn: $screenshotShelf)
+            }
+
+            Section("Clipboard history") {
+                Toggle("Remember the last 100 copied texts", isOn: $clipboardHistory)
+                HStack {
+                    Text("Saved only on this Mac. Passwords from password managers are skipped.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Clear history") { clipboard.clear() }
+                }
+            }
+
+            Section("Calendar & reminders") {
+                if calendar.hasAccess {
+                    Picker("Heads-up before events", selection: $calendarLead) {
+                        Text("Off").tag(0)
+                        Text("1 minute").tag(1)
+                        Text("5 minutes").tag(5)
+                        Text("10 minutes").tag(10)
+                        Text("15 minutes").tag(15)
+                    }
+                } else {
+                    HStack {
+                        Text("Not connected").foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Connect") { calendar.requestAccess() }
+                        if calendar.denied { Button("Privacy Settings") { calendar.openPrivacySettings() } }
+                    }
+                }
+            }
+
+            Section("Hidden menu bar icons") {
+                HStack {
+                    Text(menuItems.trusted ? "Accessibility access: on" : "Needs Accessibility access")
+                        .foregroundStyle(menuItems.trusted ? Color.secondary : Color.orange)
+                    Spacer()
+                    if !menuItems.trusted { Button("Allow") { menuItems.requestPermission() } }
+                }
             }
 
             Section("Updates") {
@@ -111,6 +158,6 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 640)
+        .frame(width: 480, height: 700)
     }
 }

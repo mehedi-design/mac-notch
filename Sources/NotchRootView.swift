@@ -32,10 +32,13 @@ struct NotchRootView: View {
     @EnvironmentObject var progress: ProgressCenter
     @EnvironmentObject var prayer: PrayerService
     @EnvironmentObject var shelf: ShelfStore
+    @EnvironmentObject var privacy: PrivacyMonitor
+    @EnvironmentObject var keepAwake: KeepAwake
     @AppStorage("alwaysWings") private var alwaysWings = false
 
     private var wingsVisible: Bool {
         (music.track?.playing ?? false) || !progress.items.isEmpty || alwaysWings
+            || privacy.cameraOn || privacy.micOn || keepAwake.isOn
     }
 
     private var size: CGSize {
@@ -120,6 +123,8 @@ struct NotchRootView: View {
 
 struct ClosedWings: View {
     @AppStorage("showPrayer") private var showPrayer = true
+    @EnvironmentObject var privacy: PrivacyMonitor
+    @EnvironmentObject var keepAwake: KeepAwake
     let notchWidth: CGFloat
     let height: CGFloat
     @EnvironmentObject var music: MusicService
@@ -137,6 +142,8 @@ struct ClosedWings: View {
     @ViewBuilder private var left: some View {
         if let t = music.track, t.playing {
             ArtworkView(image: music.artwork ?? music.appIcon, size: 20, radius: 5)
+        } else if keepAwake.isOn {
+            Image(systemName: "cup.and.saucer.fill").font(.system(size: 11)).foregroundStyle(.yellow)
         } else if showPrayer {
             Image(systemName: "moon.stars.fill").font(.system(size: 11)).foregroundStyle(.mint)
         } else {
@@ -145,7 +152,12 @@ struct ClosedWings: View {
     }
 
     @ViewBuilder private var right: some View {
-        if let item = progress.items.first {
+        if privacy.cameraOn || privacy.micOn {
+            HStack(spacing: 4) {
+                if privacy.cameraOn { Circle().fill(Color.green).frame(width: 7, height: 7) }
+                if privacy.micOn { Circle().fill(Color.orange).frame(width: 7, height: 7) }
+            }
+        } else if let item = progress.items.first {
             if let v = item.value {
                 ZStack {
                     Circle().stroke(.white.opacity(0.2), lineWidth: 2.5)
