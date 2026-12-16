@@ -72,7 +72,10 @@ open -g "notchall://progress?id=export&done=1"                            # fini
 
 ### ⏱ Timer & Pomodoro
 - Quick timers (1 min to 1 hour) and Pomodoro (25 min focus, 5 min break, a long break after 4)
-- The countdown shows beside the notch; when time is up an alarm keeps ringing until you press **Stop** (or Snooze 5 min)
+- Set any time you like (hours and minutes), and your own Pomodoro lengths (focus, break, long break, sessions)
+- Write what it's for ("Call the client", "Take medicine"): it shows while the timer runs and when the alarm rings
+- Pick the alarm sound: a built-in macOS sound or **your own audio file** (MP3, M4A, WAV…), even a whole song
+- The countdown shows beside the notch; when time is up the alarm keeps ringing until you press **Stop** (or Snooze 5 min)
 
 ### 🔊 Volume & brightness in the notch
 - Change the volume or screen brightness and a small bar slides out of the notch, like on an iPhone
