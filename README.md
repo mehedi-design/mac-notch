@@ -15,7 +15,7 @@
   <a href="https://github.com/niruvai/notchall/releases"><img src="https://img.shields.io/github/downloads/niruvai/notchall/total?color=22d3ee" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-blue" alt="macOS 14+">
   <img src="https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-8b5cf6" alt="Universal">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-f472b6" alt="MIT License"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-free%20to%20use%2C%20no%20selling-f472b6" alt="Free to use, no selling"></a>
 </p>
 
 ---
@@ -136,4 +136,6 @@ GitHub Actions builds a universal app and publishes the release. Everyone's Notc
 
 ## License
 
-MIT © 2026 Nirob Islam
+**Free to use, not for sale.** You can use NotchAll for free, at home or at work, read and change the code, and share it for free. Bug reports, ideas and pull requests are welcome. Selling NotchAll, or anything built mainly on it, is not allowed without written permission from the author: that is copyright infringement and may lead to legal action. See [LICENSE](LICENSE) (MIT + Commons Clause).
+
+© 2026 Nirob Islam
