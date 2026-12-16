@@ -5,7 +5,7 @@
 <h1 align="center">NotchAll</h1>
 
 <p align="center">
-  A free, open-source app that turns your <b>MacBook notch</b> into a useful little control center.<br>
+  A free app that turns your <b>MacBook notch</b> into a useful little control center.<br>
   Music from any app, meetings, clipboard history, screenshots, hidden menu bar icons, prayer times, CPU & RAM and more, all in the notch.<br>
   <a href="https://www.nirobislam.com/notchall"><b>Website</b></a> · <a href="https://github.com/niruvai/notchall/releases/latest/download/NotchAll.zip"><b>Download</b></a> · <a href="https://www.nirobislam.com/bn/notchall">বাংলা</a>
 </p>
