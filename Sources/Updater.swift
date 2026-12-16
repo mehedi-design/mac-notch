@@ -63,9 +63,10 @@ final class Updater: ObservableObject {
                 self.updateAvailable = url != nil && Updater.isNewer(v, than: self.currentVersion)
                 if self.updateAvailable {
                     self.status = "Version \(v) is available"
-                    if self.autoInstall && !manual {
+                    if manual || self.autoInstall {
+                        // A manual "Check now" always installs right away.
                         self.install()
-                    } else if !manual {
+                    } else {
                         self.onAvailable?(v)
                     }
                 } else if manual {

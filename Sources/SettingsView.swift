@@ -84,7 +84,7 @@ struct SettingsView: View {
                 HStack {
                     Text("Version \(updater.currentVersion)").foregroundStyle(.secondary)
                     Spacer()
-                    if updater.updateAvailable && !updater.autoInstall {
+                    if updater.updateAvailable && !updater.working {
                         Button("Install \(updater.latestVersion ?? "")") { updater.install() }
                     }
                     Button("Check now") { updater.check(manual: true) }
