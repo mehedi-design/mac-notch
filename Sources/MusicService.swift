@@ -1,6 +1,7 @@
 import AppKit
 
-struct TrackInfo: Equatable {
+struct TrackInfo: Equatable, Identifiable {
+    var id: String { appBundleID + "|" + title }
     var title = ""
     var artist = ""
     var playing = false
@@ -22,6 +23,25 @@ final class MusicService: NSObject, ObservableObject {
     @Published var track: TrackInfo?
     @Published var artwork: NSImage?
     @Published var appIcon: NSImage?
+
+    /// Everything that is playing (or paused) right now, one per app: the slides.
+    @Published var sessions: [TrackInfo] = []
+    @Published var artworks: [String: NSImage] = [:]     // by session id
+    @Published var pageID: String?
+    /// Set by the app: poll more often while the panel is open.
+    var panelOpen = false
+
+    static let mediaApps = [
+        "com.google.Chrome", "com.google.Chrome.canary", "com.apple.Safari", "company.thebrowser.Browser",
+        "com.microsoft.edgemac", "com.brave.Browser", "org.mozilla.firefox", "com.operasoftware.Opera",
+        "com.vivaldi.Vivaldi", "app.zen-browser.zen", "com.spotify.client", "com.apple.Music",
+        "com.apple.podcasts", "com.apple.TV", "org.videolan.vlc", "com.colliderli.iina",
+        "com.tidal.desktop", "com.amazon.music", "com.apple.QuickTimePlayerX", "com.deezer.deezer-desktop"
+    ]
+    private var sessionTimer: Timer?
+    private var sessionTicks = 0
+    private var sessionBusy = false
+    private var otherSessions: [TrackInfo] = []
 
     // Adapter mode
     private var adapter: Process?
@@ -53,6 +73,14 @@ final class MusicService: NSObject, ObservableObject {
         }
         positionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             self?.tickPosition()
+        }
+        sessionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.sessionTicks += 1
+            if self.sessionTicks >= (self.panelOpen ? 3 : 12) {
+                self.sessionTicks = 0
+                self.refreshSessions()
+            }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
                                                object: nil, queue: nil) { [weak self] _ in
@@ -148,6 +176,7 @@ final class MusicService: NSObject, ObservableObject {
             artwork = nil
             appIcon = nil
             artworkKey = ""
+            rebuildSessions()
             return
         }
         let playing = state["playing"] as? Bool ?? false
@@ -163,7 +192,12 @@ final class MusicService: NSObject, ObservableObject {
         var t = TrackInfo(title: title, artist: artist, playing: playing, position: 0,
                           duration: duration, source: "system", appBundleID: bundle)
         t.position = currentPosition(playing: playing, duration: duration)
-        if track != t { track = t }
+        if track != t {
+            let changedSong = track?.id != t.id
+            track = t
+            rebuildSessions()
+            if changedSong { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.refreshSessions() } }
+        }
 
         // Artwork (base64). Decode only when it changes.
         if let b64 = state["artworkData"] as? String, !b64.isEmpty {
@@ -258,6 +292,9 @@ final class MusicService: NSObject, ObservableObject {
                 self.busy = false
                 if self.track != chosen { self.track = chosen }
                 self.updateScriptArtwork(for: chosen)
+                // Fallback mode: Spotify and Music can both be slides.
+                self.otherSessions = [spotify, music].compactMap { $0 }.filter { $0.id != chosen?.id }
+                self.rebuildSessions()
             }
         }
     }
@@ -342,6 +379,139 @@ final class MusicService: NSObject, ObservableObject {
                 DispatchQueue.main.async {
                     if self?.artworkKey == key { self?.artwork = img }
                 }
+            }
+        }
+    }
+
+    // MARK: - All sessions (slides)
+
+    /// Asks the adapter, app by app, what each running media app is playing.
+    /// (macOS keeps one song per app, so several tabs in one browser show as one.)
+    func refreshSessions() {
+        guard useAdapter, !sessionBusy, let paths = adapterPaths() else { return }
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        var ids = Self.mediaApps.filter { running.contains($0) }
+        if running.contains("com.apple.Safari") { ids.append("com.apple.WebKit.GPU") }
+        guard !ids.isEmpty else { otherSessions = []; rebuildSessions(); return }
+        sessionBusy = true
+        queue.async { [weak self] in
+            guard let self else { return }
+            var found: [TrackInfo] = []
+            var arts: [String: NSImage] = [:]
+            for id in ids {
+                for d in self.adapterGet(paths, bundleID: id) {
+                    guard let title = d["title"] as? String, !title.isEmpty else { continue }
+                    let bundle = (d["parentApplicationBundleIdentifier"] as? String) ?? (d["bundleIdentifier"] as? String) ?? id
+                    let playing = d["playing"] as? Bool ?? false
+                    let dur = (d["durationMicros"] as? Double ?? 0) / 1_000_000
+                    var pos = (d["elapsedTimeMicros"] as? Double ?? 0) / 1_000_000
+                    if playing, let ts = d["timestampEpochMicros"] as? Double {
+                        pos += Date().timeIntervalSince1970 - ts / 1_000_000
+                    }
+                    if dur > 0 { pos = min(pos, dur) }
+                    let t = TrackInfo(title: title, artist: (d["artist"] as? String) ?? (d["album"] as? String) ?? "",
+                                      playing: playing, position: max(0, pos), duration: dur,
+                                      source: "system", appBundleID: bundle)
+                    if found.contains(where: { $0.id == t.id }) { continue }
+                    found.append(t)
+                    if let b64 = d["artworkData"] as? String, let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters),
+                       let img = NSImage(data: data) {
+                        arts[t.id] = img
+                    }
+                }
+            }
+            DispatchQueue.main.async {
+                self.sessionBusy = false
+                self.otherSessions = found
+                for (k, v) in arts { self.artworks[k] = v }
+                self.rebuildSessions()
+            }
+        }
+    }
+
+    private func adapterGet(_ paths: (script: String, framework: String), bundleID: String) -> [[String: Any]] {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        p.arguments = [paths.script, paths.framework, "get", "--bundle-id=\(bundleID)", "--micros"]
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return [] }
+        let killer = DispatchWorkItem { if p.isRunning { p.terminate() } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 4, execute: killer)
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        killer.cancel()
+        let obj = try? JSONSerialization.jsonObject(with: data)
+        if let list = obj as? [[String: Any]] { return list }
+        if let one = obj as? [String: Any] { return [one] }
+        return []
+    }
+
+    /// The slides: what macOS calls "now playing" first, then every other app.
+    private func rebuildSessions() {
+        var list: [TrackInfo] = []
+        if let t = track { list.append(t) }
+        let others = otherSessions
+            .filter { o in !list.contains { $0.id == o.id || $0.appBundleID == o.appBundleID } }
+            .sorted { $0.playing && !$1.playing }
+        list.append(contentsOf: others.prefix(5))
+        if list != sessions { sessions = list }
+        if let t = track, let a = artwork { artworks[t.id] = a }
+        if pageID == nil || !list.contains(where: { $0.id == pageID }) { pageID = list.first?.id }
+    }
+
+    func artworkFor(_ s: TrackInfo) -> NSImage? {
+        if s.id == track?.id, let a = artwork { return a }
+        return artworks[s.id]
+    }
+
+    /// Safari plays through a helper; show it as Safari.
+    private func realApp(_ bundleID: String) -> String {
+        bundleID.hasPrefix("com.apple.WebKit") ? "com.apple.Safari" : bundleID
+    }
+
+    func icon(for bundleID: String) -> NSImage? {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: realApp(bundleID)).map { NSWorkspace.shared.icon(forFile: $0.path) }
+    }
+
+    func appName(for bundleID: String) -> String { appName(realApp(bundleID)) }
+
+    /// Apps that can be controlled directly with AppleScript, even when they aren't "now playing".
+    private func scriptableID(_ bundle: String) -> String? {
+        ["com.spotify.client", "com.apple.Music"].contains(bundle) ? bundle : nil
+    }
+
+    private func isPrimary(_ s: TrackInfo) -> Bool { track != nil && s.appBundleID == track?.appBundleID }
+
+    /// True when the play/pause/skip buttons can control this slide.
+    func canControl(_ s: TrackInfo) -> Bool { isPrimary(s) || scriptableID(s.appBundleID) != nil }
+
+    func playPause(_ s: TrackInfo) {
+        if isPrimary(s) { playPause(); return }
+        if let id = scriptableID(s.appBundleID) { script(id, "playpause") } else { bringToFront(s) }
+    }
+    func next(_ s: TrackInfo) {
+        if isPrimary(s) { next(); return }
+        if let id = scriptableID(s.appBundleID) { script(id, "next track") }
+    }
+    func previous(_ s: TrackInfo) {
+        if isPrimary(s) { previous(); return }
+        if let id = scriptableID(s.appBundleID) { script(id, "previous track") }
+    }
+
+    /// Opens the app (e.g. the browser) so its audio can be paused there.
+    func bringToFront(_ s: TrackInfo) {
+        let id = s.appBundleID == "com.apple.WebKit.GPU" ? "com.apple.Safari" : s.appBundleID
+        NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.activate()
+    }
+
+    private func script(_ id: String, _ command: String) {
+        queue.async { [weak self] in
+            _ = self?.run("tell application id \"\(id)\" to \(command)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                self?.refreshSessions()
+                self?.poll()
             }
         }
     }

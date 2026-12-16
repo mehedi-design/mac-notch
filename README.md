@@ -33,6 +33,7 @@ Move your mouse to the notch and it opens. Move away and it tucks back in.
 
 ### 🎵 Music & videos from any app
 - Song, artist and artwork from **any app**: Spotify, Apple Music, YouTube in Chrome / Safari / Arc, VLC, podcasts…
+- Several apps playing at once? Each one gets its own slide: swipe on the trackpad or use the arrows to switch, and control each one
 - Play / pause, next, previous, and a progress bar
 - While a song plays, small album art and a live equalizer sit beside the notch
 

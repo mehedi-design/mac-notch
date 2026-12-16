@@ -114,6 +114,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.vm.showPeek(PeekMessage(icon: "checkmark.circle.fill", text: "Done: \(title)", color: .green))
         }
 
+        vm.$state
+            .removeDuplicates()
+            .sink { [weak self] st in
+                guard let self else { return }
+                self.music.panelOpen = (st == .open)
+                if st == .open { self.music.refreshSessions() }
+            }
+            .store(in: &bag)
+
         progress.$items
             .map { CGFloat(min($0.count, 2)) * 26 }
             .removeDuplicates()

@@ -132,32 +132,8 @@ struct MusicCard: View {
     @EnvironmentObject var music: MusicService
 
     var body: some View {
-        Card {
-            if let t = music.track {
-                HStack(spacing: 12) {
-                    ArtworkView(image: music.artwork ?? music.appIcon, size: 78, radius: 12)
-                        .overlay(alignment: .bottomTrailing) {
-                            if let icon = music.appIcon, music.artwork != nil {
-                                Image(nsImage: icon).resizable().frame(width: 24, height: 24)
-                                    .shadow(color: .black.opacity(0.5), radius: 2)
-                                    .offset(x: 6, y: 6)
-                            }
-                        }
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(t.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                        Text(t.artist).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
-                        ThinBar(value: t.duration > 0 ? t.position / t.duration : 0, color: .white)
-                            .frame(height: 3)
-                            .padding(.top, 2)
-                        HStack(spacing: 18) {
-                            ControlButton(icon: "backward.fill") { music.previous() }
-                            ControlButton(icon: t.playing ? "pause.fill" : "play.fill", size: 18) { music.playPause() }
-                            ControlButton(icon: "forward.fill") { music.next() }
-                        }
-                        .padding(.top, 2)
-                    }
-                }
-            } else {
+        if music.sessions.isEmpty {
+            Card {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         ArtworkView(image: nil, size: 40, radius: 9)
@@ -168,7 +144,104 @@ struct MusicCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+        } else {
+            GeometryReader { g in
+                ZStack(alignment: .bottom) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 0) {
+                            ForEach(music.sessions) { s in
+                                MusicSlide(session: s)
+                                    .frame(width: g.size.width, height: g.size.height)
+                                    .id(s.id)
+                            }
+                        }
+                        .scrollTargetLayout()
+                    }
+                    .scrollTargetBehavior(.paging)
+                    .scrollPosition(id: Binding(get: { music.pageID }, set: { music.pageID = $0 }))
+
+                    if music.sessions.count > 1 { pager }
+                }
+                .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
         }
+    }
+
+    private var index: Int { music.sessions.firstIndex { $0.id == music.pageID } ?? 0 }
+
+    private func go(_ delta: Int) {
+        let n = music.sessions.count
+        guard n > 1 else { return }
+        let i = (index + delta + n) % n
+        withAnimation(.easeInOut(duration: 0.25)) { music.pageID = music.sessions[i].id }
+    }
+
+    private var pager: some View {
+        HStack(spacing: 8) {
+            Button { go(-1) } label: { Image(systemName: "chevron.left").font(.system(size: 9, weight: .bold)) }
+            ForEach(music.sessions.indices, id: \.self) { i in
+                Circle().fill(i == index ? Color.white : Color.white.opacity(0.3)).frame(width: 5, height: 5)
+                    .onTapGesture { withAnimation { music.pageID = music.sessions[i].id } }
+            }
+            Button { go(1) } label: { Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)) }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white.opacity(0.7))
+        .padding(.bottom, 5)
+    }
+}
+
+/// One song or video, from one app.
+struct MusicSlide: View {
+    let session: TrackInfo
+    @EnvironmentObject var music: MusicService
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ArtworkView(image: music.artworkFor(session) ?? music.icon(for: session.appBundleID), size: 74, radius: 12)
+                .overlay(alignment: .bottomTrailing) {
+                    if let icon = music.icon(for: session.appBundleID), music.artworkFor(session) != nil {
+                        Image(nsImage: icon).resizable().frame(width: 24, height: 24)
+                            .shadow(color: .black.opacity(0.5), radius: 2)
+                            .offset(x: 6, y: 6)
+                    }
+                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(session.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text(subtitle).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                ThinBar(value: session.duration > 0 ? session.position / session.duration : 0, color: .white)
+                    .frame(height: 3)
+                    .padding(.top, 2)
+                if music.canControl(session) {
+                    HStack(spacing: 16) {
+                        ControlButton(icon: "backward.fill") { music.previous(session) }
+                        ControlButton(icon: session.playing ? "pause.fill" : "play.fill", size: 18) { music.playPause(session) }
+                        ControlButton(icon: "forward.fill") { music.next(session) }
+                    }
+                    .padding(.top, 2)
+                } else {
+                    Button { music.bringToFront(session) } label: {
+                        Label("Open \(music.appName(for: session.appBundleID)) to control", systemImage: "arrow.up.forward.app")
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(Color.white.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 4)
+                    .help("macOS only lets one app at a time take play/pause commands. Open it to pause or switch.")
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    private var subtitle: String {
+        let app = music.appName(for: session.appBundleID)
+        let parts = [session.artist, app].filter { !$0.isEmpty }
+        return (session.playing ? "" : "Paused · ") + parts.joined(separator: " · ")
     }
 }
 
