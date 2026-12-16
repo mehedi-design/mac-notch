@@ -1,0 +1,12 @@
+#!/bin/bash
+# Show a progress bar in the notch from any script.
+#   notchall-progress export "Video export" 42     # 42%
+#   notchall-progress export "Video export"        # no percentage (spinner)
+#   notchall-progress export done                  # finish
+ID="$1"; TITLE="${2:-}"; VALUE="${3:-}"
+enc() { python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$1"; }
+if [ "$TITLE" = "done" ]; then
+  open -g "notchall://progress?id=$(enc "$ID")&done=1"
+else
+  open -g "notchall://progress?id=$(enc "$ID")&title=$(enc "$TITLE")&value=$VALUE"
+fi

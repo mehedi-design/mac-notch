@@ -1,0 +1,110 @@
+<p align="center">
+  <img src="Resources/icon-256.png" width="140" alt="NotchAll icon">
+</p>
+
+<h1 align="center">NotchAll</h1>
+
+<p align="center">
+  A free, open-source app that turns your <b>MacBook notch</b> into a useful little control center.<br>
+  Music, prayer times, CPU & RAM, progress bars, a file shelf, quick notes and battery alerts, all in the notch.<br>
+  <a href="https://github.com/niruvai/notchall/releases/latest/download/NotchAll.zip"><b>Download</b></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/niruvai/notchall/releases/latest"><img src="https://img.shields.io/github/v/release/niruvai/notchall?label=download&color=6366f1" alt="Latest release"></a>
+  <a href="https://github.com/niruvai/notchall/releases"><img src="https://img.shields.io/github/downloads/niruvai/notchall/total?color=22d3ee" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-blue" alt="macOS 14+">
+  <img src="https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-8b5cf6" alt="Universal">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-f472b6" alt="MIT License"></a>
+</p>
+
+---
+
+Most notch apps only show music. NotchAll keeps the music and adds the things you check all day.
+Move your mouse to the notch and it opens. Move away and it tucks back in.
+
+## ✨ Features
+
+### 🎵 Music
+- Song, artist and album art from **Spotify** and **Apple Music**
+- Play / pause, next, previous, and a progress bar
+- While a song plays, small album art and a live equalizer sit beside the notch
+
+### 🕌 Prayer times, anywhere in the world
+- Uses your **Mac's location** (Location Services) and **your Mac's time zone**
+- Picks the right calculation method for your country automatically: Muslim World League, ISNA, Umm al-Qura, Egyptian, Karachi, Dubai, Kuwait, Qatar, Singapore, Diyanet
+- Standard or Hanafi Asr (automatic by country, or choose)
+- Works at high latitudes (UK, Scandinavia, Canada) with the angle-based rule
+- Countdown to the next prayer, Hijri date, and a gentle notch alert when a prayer time begins
+- No location? Type any city ("London, UK", "Toronto", "Dhaka") in Settings
+- Don't need it? Turn prayer times off in Settings
+
+### 📊 CPU & RAM
+- Live CPU load and memory used (the same number Activity Monitor shows), plus battery level
+
+### ⏳ Progress bars
+- Browser downloads (Chrome, Safari, Firefox) show up automatically
+- Any script or app can show progress in the notch:
+
+```bash
+open -g "notchall://progress?id=export&title=Video%20export&value=42"   # 42%
+open -g "notchall://progress?id=export&done=1"                            # finished
+# or use the helper: scripts/notchall-progress export "Video export" 42
+```
+
+### 🗂 File shelf
+- Drag files onto the notch to keep them handy, drag them out anywhere later
+- Quick Look thumbnails, AirDrop, Show in Finder
+
+### 📝 Quick note
+- A scratchpad in the notch, saved automatically
+
+### 🔋 Battery alerts
+- The notch drops down when you plug in or unplug, at 20% and 10%, and when fully charged
+
+### 🔄 Auto-update
+- NotchAll checks GitHub Releases and updates itself (you can turn this off in Settings)
+
+## 📦 Install
+
+**One line in Terminal:**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/niruvai/notchall/main/scripts/install.sh | bash
+```
+
+**Or manually:** download [NotchAll.zip](https://github.com/niruvai/notchall/releases/latest/download/NotchAll.zip), unzip, and move **NotchAll.app** to Applications.
+The app is not notarized, so the first time, right-click it and choose **Open** (or run `xattr -dr com.apple.quarantine /Applications/NotchAll.app`).
+
+On first launch macOS will ask for:
+- **Location**: for accurate prayer times (optional, you can type a city instead)
+- **Automation for Spotify / Music**: to show and control the current song
+- **Downloads folder**: to show download progress
+
+Works on any Mac with macOS 14 Sonoma or later. On Macs without a notch it shows a small virtual notch at the top of the screen.
+
+## 🛠 Build from source
+
+```bash
+git clone https://github.com/niruvai/notchall.git
+cd notchall
+./scripts/build.sh            # builds build/NotchAll.app and dist/NotchAll.zip
+./scripts/build.sh --install  # builds and installs to /Applications
+```
+
+Needs Xcode or the Command Line Tools (`xcode-select --install`).
+
+## 🚀 Releasing
+
+Bump `CFBundleShortVersionString` in `Resources/Info.plist` and push to `main`.
+GitHub Actions builds a universal app and publishes the release. Everyone's NotchAll updates itself within a few hours.
+
+## Notes
+
+- Browser audio (for example YouTube in Chrome) can't be shown: macOS no longer lets third-party apps read it.
+- Prayer times are calculated on your Mac, no internet needed. Local mosque timetables can differ by a few minutes.
+- Nothing is collected or sent anywhere. The only network requests are the update check (GitHub) and album art from Spotify.
+
+## License
+
+MIT © 2026 Nirob Islam
