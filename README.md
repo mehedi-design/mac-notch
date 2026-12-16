@@ -25,8 +25,8 @@ Move your mouse to the notch and it opens. Move away and it tucks back in.
 
 ## ✨ Features
 
-### 🎵 Music
-- Song, artist and album art from **Spotify** and **Apple Music**
+### 🎵 Music & videos from any app
+- Song, artist and artwork from **any app**: Spotify, Apple Music, YouTube in Chrome / Safari / Arc, VLC, podcasts…
 - Play / pause, next, previous, and a progress bar
 - While a song plays, small album art and a live equalizer sit beside the notch
 
@@ -78,7 +78,7 @@ The app is not notarized, so the first time, right-click it and choose **Open** 
 
 On first launch macOS will ask for:
 - **Location**: for accurate prayer times (optional, you can type a city instead)
-- **Automation for Spotify / Music**: to show and control the current song
+- **Automation for Spotify / Music**: only if the now-playing adapter isn't available
 - **Downloads folder**: to show download progress
 
 Works on any Mac with macOS 14 Sonoma or later. On Macs without a notch it shows a small virtual notch at the top of the screen.
@@ -92,7 +92,7 @@ cd notchall
 ./scripts/build.sh --install  # builds and installs to /Applications
 ```
 
-Needs Xcode or the Command Line Tools (`xcode-select --install`).
+Needs Xcode or the Command Line Tools (`xcode-select --install`), plus `cmake` (`brew install cmake`) for music from any app.
 
 ## 🚀 Releasing
 
@@ -101,9 +101,9 @@ GitHub Actions builds a universal app and publishes the release. Everyone's Notc
 
 ## Notes
 
-- Browser audio (for example YouTube in Chrome) can't be shown: macOS no longer lets third-party apps read it.
+- macOS 15.4+ hides "now playing" from third-party apps. NotchAll uses the open-source [MediaRemote Adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3-Clause), which reads it through the system's own `/usr/bin/perl`. If a future macOS breaks this, NotchAll falls back to Spotify and Apple Music only.
 - Prayer times are calculated on your Mac, no internet needed. Local mosque timetables can differ by a few minutes.
-- Nothing is collected or sent anywhere. The only network requests are the update check (GitHub) and album art from Spotify.
+- Nothing is collected or sent anywhere. The only network requests are the update check (GitHub) and, in the Spotify fallback mode, album art from Spotify.
 
 ## License
 

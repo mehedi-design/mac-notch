@@ -136,7 +136,7 @@ struct ClosedWings: View {
 
     @ViewBuilder private var left: some View {
         if let t = music.track, t.playing {
-            ArtworkView(image: music.artwork, size: 20, radius: 5)
+            ArtworkView(image: music.artwork ?? music.appIcon, size: 20, radius: 5)
         } else if showPrayer {
             Image(systemName: "moon.stars.fill").font(.system(size: 11)).foregroundStyle(.mint)
         } else {

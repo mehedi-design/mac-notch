@@ -6,34 +6,229 @@ struct TrackInfo: Equatable {
     var playing = false
     var position: Double = 0
     var duration: Double = 0
-    var source = ""          // "spotify" or "music"
+    var source = ""          // "system", "spotify" or "music"
     var artworkURL = ""
+    var appBundleID = ""     // app that is playing (Chrome, Safari, Spotify…)
 }
 
-/// Reads Spotify / Apple Music through AppleScript and their
-/// distributed notifications. (Apple blocks the private now-playing
-/// API for other apps, so browser audio such as YouTube is not shown.)
+/// Now playing from any app (Chrome, Safari, YouTube, Spotify, Music, VLC…).
+///
+/// macOS 15.4+ only lets Apple-signed binaries read the system's now-playing
+/// info, so NotchAll uses the open-source MediaRemote Adapter
+/// (github.com/ungive/mediaremote-adapter): /usr/bin/perl loads a small
+/// bundled framework and streams JSON updates. If the adapter is missing or
+/// stops working, NotchAll falls back to AppleScript for Spotify and Music.
 final class MusicService: NSObject, ObservableObject {
     @Published var track: TrackInfo?
     @Published var artwork: NSImage?
+    @Published var appIcon: NSImage?
 
+    // Adapter mode
+    private var adapter: Process?
+    private var buffer = Data()
+    private var state: [String: Any] = [:]
+    private var useAdapter = false
+    private var restarts = 0
+    private var elapsedBase: Double = 0
+    private var timestampBase: Date?
+    private var rateBase: Double = 0
     private var artworkKey = ""
-    private var timer: Timer?
+    private var iconBundle = ""
+    private var positionTimer: Timer?
+
+    // AppleScript fallback mode
+    private var pollTimer: Timer?
     private let queue = DispatchQueue(label: "notchall.music")
     private var busy = false
-
     private let spotifyID = "com.spotify.client"
     private let musicID = "com.apple.Music"
 
     override init() {
         super.init()
+        if adapterPaths() != nil {
+            useAdapter = true
+            startAdapter()
+        } else {
+            startAppleScript()
+        }
+        positionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.tickPosition()
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                               object: nil, queue: nil) { [weak self] _ in
+            self?.adapter?.terminate()
+        }
+    }
+
+    // MARK: - Adapter
+
+    private func adapterPaths() -> (script: String, framework: String)? {
+        guard let res = Bundle.main.resourceURL else { return nil }
+        let script = res.appendingPathComponent("mediaremote-adapter.pl").path
+        let framework = res.appendingPathComponent("MediaRemoteAdapter.framework").path
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: script), fm.fileExists(atPath: framework) else { return nil }
+        return (script, framework)
+    }
+
+    private func startAdapter() {
+        guard let paths = adapterPaths() else { fallBack(); return }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        p.arguments = [paths.script, paths.framework, "stream", "--micros", "--debounce=80"]
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        out.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            guard !data.isEmpty else { return }
+            DispatchQueue.main.async { self?.consume(data) }
+        }
+        p.terminationHandler = { [weak self] _ in
+            out.fileHandleForReading.readabilityHandler = nil
+            DispatchQueue.main.async { self?.adapterExited() }
+        }
+        do {
+            try p.run()
+            adapter = p
+            buffer = Data()
+            state = [:]
+        } catch {
+            fallBack()
+        }
+    }
+
+    private func adapterExited() {
+        adapter = nil
+        guard useAdapter else { return }
+        restarts += 1
+        if restarts > 5 {
+            fallBack()
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(restarts) * 2) { [weak self] in
+            if self?.useAdapter == true { self?.startAdapter() }
+        }
+    }
+
+    private func fallBack() {
+        useAdapter = false
+        adapter?.terminate()
+        adapter = nil
+        startAppleScript()
+    }
+
+    private func consume(_ data: Data) {
+        buffer.append(data)
+        while let nl = buffer.firstIndex(of: 0x0A) {
+            let line = buffer.subdata(in: buffer.startIndex..<nl)
+            buffer.removeSubrange(buffer.startIndex...nl)
+            handleLine(line)
+        }
+    }
+
+    private func handleLine(_ line: Data) {
+        guard !line.isEmpty,
+              let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+              let payload = obj["payload"] as? [String: Any] else { return }
+        restarts = 0
+        if (obj["diff"] as? Bool) == true {
+            for (k, v) in payload {
+                if v is NSNull { state.removeValue(forKey: k) } else { state[k] = v }
+            }
+        } else {
+            state = payload
+        }
+        applyState()
+    }
+
+    private func applyState() {
+        guard let title = state["title"] as? String, !title.isEmpty else {
+            track = nil
+            artwork = nil
+            appIcon = nil
+            artworkKey = ""
+            return
+        }
+        let playing = state["playing"] as? Bool ?? false
+        let duration = (state["durationMicros"] as? Double ?? 0) / 1_000_000
+        elapsedBase = (state["elapsedTimeMicros"] as? Double ?? 0) / 1_000_000
+        timestampBase = (state["timestampEpochMicros"] as? Double).map { Date(timeIntervalSince1970: $0 / 1_000_000) }
+        rateBase = state["playbackRate"] as? Double ?? (playing ? 1 : 0)
+
+        let bundle = (state["parentApplicationBundleIdentifier"] as? String)
+            ?? (state["bundleIdentifier"] as? String) ?? ""
+        let artist = (state["artist"] as? String) ?? (state["album"] as? String) ?? appName(bundle)
+
+        var t = TrackInfo(title: title, artist: artist, playing: playing, position: 0,
+                          duration: duration, source: "system", appBundleID: bundle)
+        t.position = currentPosition(playing: playing, duration: duration)
+        if track != t { track = t }
+
+        // Artwork (base64). Decode only when it changes.
+        if let b64 = state["artworkData"] as? String, !b64.isEmpty {
+            let key = "\(title)|\(b64.count)|\(b64.prefix(64))"
+            if key != artworkKey {
+                artworkKey = key
+                if let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) {
+                    artwork = NSImage(data: data)
+                }
+            }
+        } else if !artworkKey.hasPrefix(title + "|") {
+            artwork = nil
+        }
+
+        if bundle != iconBundle {
+            iconBundle = bundle
+            appIcon = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle)
+                .map { NSWorkspace.shared.icon(forFile: $0.path) }
+        }
+    }
+
+    private func appName(_ bundle: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else { return "" }
+        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+    }
+
+    private func currentPosition(playing: Bool, duration: Double) -> Double {
+        var pos = elapsedBase
+        if playing, let ts = timestampBase {
+            pos += Date().timeIntervalSince(ts) * (rateBase > 0 ? rateBase : 1)
+        }
+        if duration > 0 { pos = min(pos, duration) }
+        return max(0, pos)
+    }
+
+    private func tickPosition() {
+        guard useAdapter, var t = track, t.playing else { return }
+        let pos = currentPosition(playing: true, duration: t.duration)
+        if abs(pos - t.position) >= 0.9 {
+            t.position = pos
+            track = t
+        }
+    }
+
+    private func runAdapter(_ args: [String]) {
+        guard let paths = adapterPaths() else { return }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        p.arguments = [paths.script, paths.framework] + args
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        try? p.run()
+    }
+
+    // MARK: - AppleScript fallback (Spotify & Apple Music)
+
+    private func startAppleScript() {
+        guard pollTimer == nil else { return }
         let dnc = DistributedNotificationCenter.default()
         dnc.addObserver(self, selector: #selector(changed),
                         name: NSNotification.Name("com.spotify.client.PlaybackStateChanged"), object: nil)
         dnc.addObserver(self, selector: #selector(changed),
                         name: NSNotification.Name("com.apple.Music.playerInfo"), object: nil)
         poll()
-        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.poll() }
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.poll() }
     }
 
     @objc private func changed() { poll() }
@@ -43,35 +238,29 @@ final class MusicService: NSObject, ObservableObject {
     }
 
     func poll() {
-        if busy { return }
+        guard !useAdapter, !busy else { return }
         let spotifyOn = isRunning(spotifyID)
         let musicOn = isRunning(musicID)
         if !spotifyOn && !musicOn {
-            if track != nil { track = nil; artwork = nil; artworkKey = "" }
+            if track != nil { track = nil; artwork = nil; appIcon = nil; artworkKey = "" }
             return
         }
         busy = true
         queue.async { [weak self] in
             guard let self else { return }
-            var spotify: TrackInfo? = nil
-            var music: TrackInfo? = nil
-            if spotifyOn { spotify = self.readSpotify() }
-            if musicOn { music = self.readMusic() }
-
+            let spotify = spotifyOn ? self.readSpotify() : nil
+            let music = musicOn ? self.readMusic() : nil
             let chosen: TrackInfo?
             if let s = spotify, s.playing { chosen = s }
             else if let m = music, m.playing { chosen = m }
             else { chosen = spotify ?? music }
-
             DispatchQueue.main.async {
                 self.busy = false
                 if self.track != chosen { self.track = chosen }
-                self.updateArtwork(for: chosen)
+                self.updateScriptArtwork(for: chosen)
             }
         }
     }
-
-    // MARK: AppleScript
 
     private func run(_ source: String) -> NSAppleEventDescriptor? {
         var error: NSDictionary?
@@ -98,7 +287,7 @@ final class MusicService: NSObject, ObservableObject {
         guard parts.count >= 6 else { return nil }
         return TrackInfo(title: parts[1], artist: parts[2], playing: parts[0] == "playing",
                          position: Double(parts[4]) ?? 0, duration: Double(parts[3]) ?? 0,
-                         source: "spotify", artworkURL: parts[5])
+                         source: "spotify", artworkURL: parts[5], appBundleID: spotifyID)
     }
 
     private func readMusic() -> TrackInfo? {
@@ -118,11 +307,16 @@ final class MusicService: NSObject, ObservableObject {
         guard parts.count >= 5 else { return nil }
         return TrackInfo(title: parts[1], artist: parts[2], playing: parts[0] == "playing",
                          position: Double(parts[4]) ?? 0, duration: Double(parts[3]) ?? 0,
-                         source: "music")
+                         source: "music", appBundleID: musicID)
     }
 
-    private func updateArtwork(for t: TrackInfo?) {
-        guard let t else { artwork = nil; artworkKey = ""; return }
+    private func updateScriptArtwork(for t: TrackInfo?) {
+        guard let t else { artwork = nil; artworkKey = ""; appIcon = nil; return }
+        if t.appBundleID != iconBundle {
+            iconBundle = t.appBundleID
+            appIcon = NSWorkspace.shared.urlForApplication(withBundleIdentifier: t.appBundleID)
+                .map { NSWorkspace.shared.icon(forFile: $0.path) }
+        }
         let key = t.source + t.title + t.artist
         if key == artworkKey { return }
         artworkKey = key
@@ -152,9 +346,9 @@ final class MusicService: NSObject, ObservableObject {
         }
     }
 
-    // MARK: controls
+    // MARK: - Controls
 
-    private func send(_ command: String) {
+    private func sendScript(_ command: String) {
         guard let t = track else { return }
         let id = t.source == "spotify" ? spotifyID : musicID
         queue.async { [weak self] in
@@ -164,9 +358,23 @@ final class MusicService: NSObject, ObservableObject {
     }
 
     func playPause() {
-        track?.playing.toggle()
-        send("playpause")
+        if var t = track {
+            // Freeze/resume the local clock so the bar doesn't jump.
+            if useAdapter {
+                elapsedBase = currentPosition(playing: t.playing, duration: t.duration)
+                timestampBase = Date()
+            }
+            t.playing.toggle()
+            track = t
+        }
+        if useAdapter { runAdapter(["send", "2"]) } else { sendScript("playpause") }
     }
-    func next() { send("next track") }
-    func previous() { send("previous track") }
+
+    func next() {
+        if useAdapter { runAdapter(["send", "4"]) } else { sendScript("next track") }
+    }
+
+    func previous() {
+        if useAdapter { runAdapter(["send", "5"]) } else { sendScript("previous track") }
+    }
 }

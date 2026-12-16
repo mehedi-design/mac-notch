@@ -127,7 +127,14 @@ struct MusicCard: View {
         Card {
             if let t = music.track {
                 HStack(spacing: 12) {
-                    ArtworkView(image: music.artwork, size: 78, radius: 12)
+                    ArtworkView(image: music.artwork ?? music.appIcon, size: 78, radius: 12)
+                        .overlay(alignment: .bottomTrailing) {
+                            if let icon = music.appIcon, music.artwork != nil {
+                                Image(nsImage: icon).resizable().frame(width: 24, height: 24)
+                                    .shadow(color: .black.opacity(0.5), radius: 2)
+                                    .offset(x: 6, y: 6)
+                            }
+                        }
                     VStack(alignment: .leading, spacing: 5) {
                         Text(t.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                         Text(t.artist).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
@@ -148,8 +155,9 @@ struct MusicCard: View {
                         ArtworkView(image: nil, size: 40, radius: 9)
                         Text("Nothing playing").font(.system(size: 13, weight: .semibold))
                     }
-                    Text("Play something in Spotify or Apple Music")
+                    Text("Play music or a video in any app: Spotify, Music, YouTube in Chrome or Safari…")
                         .font(.system(size: 11)).foregroundStyle(.white.opacity(0.55))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
