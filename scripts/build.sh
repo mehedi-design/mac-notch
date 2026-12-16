@@ -31,8 +31,12 @@ ADAPTER_REV="9e9dcbe4f05e322a35e818c256b3e960c3a74f28"
 if command -v cmake >/dev/null 2>&1; then
   echo "⏳ Building MediaRemote Adapter…"
   mkdir -p build/mra
-  (cd build/mra && git init -q && git remote add origin https://github.com/ungive/mediaremote-adapter.git \
-     && git fetch -q --depth 1 origin "$ADAPTER_REV" && git checkout -q FETCH_HEAD)
+  (cd build/mra && git init -q && git remote add origin https://github.com/ungive/mediaremote-adapter.git)
+  for try in 1 2 3 4; do
+    git -C build/mra fetch -q --depth 1 origin "$ADAPTER_REV" && break
+    echo "   network hiccup, retrying ($try)…"; sleep $((try * 5))
+  done
+  git -C build/mra checkout -q FETCH_HEAD
   cmake -S build/mra -B build/mra/out -DCMAKE_BUILD_TYPE=Release >/dev/null
   cmake --build build/mra/out --config Release >/dev/null
   FW=$(find build/mra/out -maxdepth 3 -name MediaRemoteAdapter.framework -type d | head -1)
