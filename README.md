@@ -7,7 +7,11 @@
 <p align="center">
   A free, open-source app that turns your <b>MacBook notch</b> into a useful little control center.<br>
   Music from any app, meetings, clipboard history, screenshots, hidden menu bar icons, prayer times, CPU & RAM and more, all in the notch.<br>
-  <a href="https://github.com/niruvai/notchall/releases/latest/download/NotchAll.zip"><b>Download</b></a>
+  <a href="https://www.nirobislam.com/notchall"><b>Website</b></a> · <a href="https://github.com/niruvai/notchall/releases/latest/download/NotchAll.zip"><b>Download</b></a> · <a href="https://www.nirobislam.com/bn/notchall">বাংলা</a>
+</p>
+
+<p align="center">
+  <img src="https://www.nirobislam.com/notchall/hero.webp" alt="NotchAll open under the MacBook notch" width="900">
 </p>
 
 <p align="center">
@@ -19,6 +23,8 @@
 </p>
 
 ---
+
+![NotchAll beside the notch: music, keep awake, camera and mic dots, meeting and prayer alerts](https://www.nirobislam.com/notchall/states.webp)
 
 Most notch apps only show music. NotchAll keeps the music and adds the things you check all day.
 Move your mouse to the notch and it opens. Move away and it tucks back in.
@@ -96,6 +102,12 @@ open -g "notchall://progress?id=export&done=1"                            # fini
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/niruvai/notchall/main/scripts/install.sh | bash
+```
+
+**Homebrew:**
+
+```bash
+brew tap niruvai/tap && brew trust niruvai/tap && brew install --cask notchall
 ```
 
 **Or manually:** download [NotchAll.zip](https://github.com/niruvai/notchall/releases/latest/download/NotchAll.zip), unzip, and move **NotchAll.app** to Applications.
