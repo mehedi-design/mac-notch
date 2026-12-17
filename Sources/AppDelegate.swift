@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let hud = HUDMonitor()
     let favorites = FavoritesStore()
     let net = NetSpeedMonitor()
+    let notifications = NotificationFeed()
     private var aboutWindow: NSWindow?
     let settingsModel = SettingsModel()
 
@@ -59,10 +60,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .environmentObject(timer)
             .environmentObject(favorites)
             .environmentObject(net)
+            .environmentObject(notifications)
         controller = NotchWindowController(vm: vm, root: root)
 
         vm.openSettings = { [weak self] in self?.showSettings() }
         vm.openAbout = { [weak self] in self?.showAbout() }
+
+        notifications.onNew = { [weak self] item in
+            guard let self, self.notifications.enabled else { return }
+            self.vm.showPeek(PeekMessage(icon: "bell.fill", text: item.headline, color: .white, notif: item), seconds: 6)
+        }
+        notifications.start()
 
         timer.onRing = { [weak self] in
             guard let self else { return }
@@ -212,6 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .environmentObject(menuItems)
                 .environmentObject(location)
                 .environmentObject(updater)
+                .environmentObject(notifications)
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 700),
                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.title = "NotchAll Settings"

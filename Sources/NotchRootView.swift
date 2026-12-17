@@ -95,7 +95,9 @@ struct NotchRootView: View {
             if let peek = vm.peek {
                 VStack(spacing: 0) {
                     Spacer().frame(height: vm.notchSize.height)
-                    if let level = peek.level {
+                    if let n = peek.notif {
+                        NotificationBanner(item: n)
+                    } else if let level = peek.level {
                         HStack(spacing: 10) {
                             Image(systemName: peek.icon).font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(peek.color).frame(width: 20)

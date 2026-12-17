@@ -37,6 +37,13 @@ Move your mouse to the notch and it opens. Move away and it tucks back in.
 - Play / pause, next, previous, and a progress bar
 - While a song plays, small album art and a live equalizer sit beside the notch
 
+### 🔔 Notifications in the notch
+- New notifications from your apps (Messages, WhatsApp, Slack, Mail, Calendar…) drop out of the notch as a clean banner with the app's icon, title and message
+- Hover the banner to open the list; click a notification to open its app
+- A bell in the panel with a count of new ones, plus Clear all, Copy text and Remove
+- Needs **Full Disk Access** (System Settings › Privacy & Security › Full Disk Access) to read macOS's notification list. It's read on your Mac only; nothing is sent anywhere
+- Tip: set an app's alert style to **None** in System Settings › Notifications (keep "Show in Notification Center" on) to see its alerts only in the notch
+
 ### 🕌 Prayer times, anywhere in the world
 - Uses your **Mac's location** (Location Services) and **your Mac's time zone**
 - Picks the right calculation method for your country automatically: Muslim World League, ISNA, Umm al-Qura, Egyptian, Karachi, Dubai, Kuwait, Qatar, Singapore, Diyanet
@@ -137,6 +144,7 @@ On first launch macOS will ask for:
 - **Desktop folder**: to put new screenshots on the Shelf
 - **Calendars & Reminders** (only when you click Connect): for upcoming events
 - **Accessibility** (only if you use it): to show menu bar icons hidden behind the notch.
+- **Full Disk Access** (only if you want notifications in the notch): to read the Mac's notification list, on your Mac only.
   Because NotchAll isn't signed with a paid Apple certificate, macOS may ask again after an update: turn NotchAll off and on in Accessibility settings.
 
 Works on any Mac with macOS 14 Sonoma or later. On Macs without a notch it shows a small virtual notch at the top of the screen.

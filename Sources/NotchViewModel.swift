@@ -6,7 +6,7 @@ enum NotchState: Equatable {
 }
 
 enum NotchTab: String, CaseIterable {
-    case home, shelf, clipboard, calendar, menubar, launcher, timer, note, prayer
+    case home, shelf, clipboard, calendar, menubar, launcher, timer, note, prayer, notifications
 
     var icon: String {
         switch self {
@@ -19,6 +19,7 @@ enum NotchTab: String, CaseIterable {
         case .timer: return "timer"
         case .note: return "note.text"
         case .prayer: return "moon.stars.fill"
+        case .notifications: return "bell.fill"
         }
     }
 
@@ -33,6 +34,7 @@ enum NotchTab: String, CaseIterable {
         case .timer: return "Timer & Pomodoro"
         case .note: return "Note"
         case .prayer: return "Prayer"
+        case .notifications: return "Notifications"
         }
     }
 }
@@ -42,6 +44,7 @@ struct PeekMessage: Equatable {
     var text: String
     var color: Color
     var level: Double? = nil     // shows a bar (volume / brightness)
+    var notif: NotifItem? = nil  // shows a notification banner
 }
 
 enum NotchGeometry {
@@ -81,6 +84,9 @@ final class NotchViewModel: ObservableObject {
     var openSize: CGSize { CGSize(width: 780, height: 210 + extraHeight) }
 
     var peekSize: CGSize {
+        if peek?.notif != nil {
+            return CGSize(width: max(notchSize.width + 2 * Self.wing, 470), height: notchSize.height + 64)
+        }
         if peek?.level != nil {
             return CGSize(width: max(notchSize.width + 2 * Self.wing, 340), height: notchSize.height + 30)
         }

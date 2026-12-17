@@ -21,6 +21,7 @@ struct OpenView: View {
                 case .timer: TimerTab()
                 case .note: NoteTab()
                 case .prayer: PrayerTab()
+                case .notifications: NotificationsTab()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -37,7 +38,7 @@ struct OpenView: View {
     private var header: some View {
         HStack(spacing: 0) {
             HStack(spacing: 3) {
-                ForEach(NotchTab.allCases.filter { showPrayer || $0 != .prayer }, id: \.self) { tab in
+                ForEach(NotchTab.allCases.filter { $0 != .notifications && (showPrayer || $0 != .prayer) }, id: \.self) { tab in
                     Button {
                         vm.tab = tab
                     } label: {
@@ -56,6 +57,7 @@ struct OpenView: View {
             Spacer(minLength: vm.notchSize.width + 10)
             HStack(spacing: 10) {
                 PrivacyDots()
+                NotificationBell(vm: vm)
                 KeepAwakeButton()
                 BatteryBadge()
                 Menu {

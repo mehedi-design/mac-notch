@@ -27,6 +27,7 @@ struct SettingsView: View {
     @EnvironmentObject var clipboard: ClipboardHistory
     @EnvironmentObject var calendar: CalendarService
     @EnvironmentObject var menuItems: MenuBarItemsService
+    @EnvironmentObject var notifications: NotificationFeed
     @AppStorage("screenshotShelf") private var screenshotShelf = true
     @AppStorage("clipboardHistory") private var clipboardHistory = true
     @AppStorage("privacyAlerts") private var privacyAlerts = true
@@ -37,6 +38,7 @@ struct SettingsView: View {
     @AppStorage("batteryAlerts") private var batteryAlerts = true
     @AppStorage("prayerAlerts") private var prayerAlerts = true
     @AppStorage("showPrayer") private var showPrayer = true
+    @AppStorage("notchNotifications") private var notchNotifications = true
 
     var body: some View {
         Form {
@@ -117,6 +119,31 @@ struct SettingsView: View {
                         Button("Connect") { calendar.requestAccess() }
                         if calendar.denied { Button("Privacy Settings") { calendar.openPrivacySettings() } }
                     }
+                }
+            }
+
+            Section("Notifications") {
+                Toggle("Show notifications from other apps in the notch", isOn: $notchNotifications)
+                if notchNotifications {
+                    HStack {
+                        switch notifications.access {
+                        case .ok:
+                            Text("Full Disk Access: on").foregroundStyle(.secondary)
+                        case .needsFullDiskAccess:
+                            Text("Needs Full Disk Access to read the notification list").foregroundStyle(.orange)
+                        case .unavailable:
+                            Text("The notification list couldn't be read on this Mac").foregroundStyle(.orange)
+                        case .unknown:
+                            Text("Checking…").foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if notifications.access != .ok {
+                            Button("Open Settings") { notifications.openFullDiskAccessSettings() }
+                            Button("Check again") { notifications.refresh() }
+                        }
+                    }
+                    Text("Tip: to see an app's alerts only in the notch, set its alert style to None in System Settings › Notifications and keep \"Show in Notification Center\" on.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
 

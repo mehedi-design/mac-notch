@@ -73,8 +73,10 @@ final class NotchWindowController {
         let p = NSEvent.mouseLocation
         switch vm.state {
         case .closed, .peek:
-            let hot = rect(width: vm.notchSize.width + 2 * NotchViewModel.wing,
-                           height: vm.notchSize.height).insetBy(dx: 0, dy: -6)
+            let hot = vm.peek?.notif != nil
+                ? rect(width: vm.peekSize.width, height: vm.peekSize.height).insetBy(dx: 0, dy: -6)
+                : rect(width: vm.notchSize.width + 2 * NotchViewModel.wing,
+                       height: vm.notchSize.height).insetBy(dx: 0, dy: -6)
             if hot.contains(p) {
                 hoverTicks += 1
                 if hoverTicks >= 2 { open() }
@@ -96,6 +98,7 @@ final class NotchWindowController {
     func open() {
         hoverTicks = 0
         leaveStart = nil
+        if vm.peek?.notif != nil { vm.tab = .notifications }
         vm.peek = nil
         vm.state = .open
         panel.ignoresMouseEvents = false
