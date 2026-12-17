@@ -44,13 +44,18 @@ final class NotificationFeed: ObservableObject {
     private var nameCache: [String: String] = [:]
     private static var iconCache: [String: NSImage] = [:]
     private let maxItems = 60
+    private var watcher: DispatchSourceFileSystemObject?
+    private var watchedInode: UInt64 = 0
+    private var reading = false
     private let ownBundle = Bundle.main.bundleIdentifier ?? "com.nirobislam.notchall"
 
     var enabled: Bool { UserDefaults.standard.object(forKey: "notchNotifications") as? Bool ?? true }
 
     func start() {
         poll()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.poll() }
+        // A cheap check (file size and time only) several times a second, plus a
+        // file watcher that reacts the moment macOS writes a new notification.
+        timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in self?.poll() }
     }
 
     func markRead() { unread = 0 }
@@ -109,7 +114,44 @@ final class NotificationFeed: ObservableObject {
 
     private func poll() {
         guard enabled else { return }
-        queue.async { [weak self] in self?.readChanges() }
+        queue.async { [weak self] in
+            guard let self, !self.reading else { return }
+            self.reading = true
+            self.readChanges()
+            self.reading = false
+        }
+    }
+
+    /// Watch the write-ahead log, where macOS writes new notifications first.
+    /// Runs on `queue`. Re-arms itself when macOS replaces the file.
+    private func watch(_ path: String) {
+        let wal = path + "-wal"
+        let inode = ((try? FileManager.default.attributesOfItem(atPath: wal))?[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
+        if inode == 0 || (inode == watchedInode && watcher != nil) { return }
+        watcher?.cancel()
+        watcher = nil
+        let fd = open(wal, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .extend, .delete, .rename], queue: queue)
+        src.setEventHandler { [weak self, weak src] in
+            guard let self, let src else { return }
+            if !src.data.intersection([.delete, .rename]).isEmpty {
+                src.cancel()
+                self.watcher = nil
+                self.watchedInode = 0
+            }
+            // Give SQLite a moment to finish the write, then read.
+            self.queue.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                guard let self, !self.reading else { return }
+                self.reading = true
+                self.readChanges()
+                self.reading = false
+            }
+        }
+        src.setCancelHandler { close(fd) }
+        src.resume()
+        watcher = src
+        watchedInode = inode
     }
 
     private func setAccess(_ a: Access) {
@@ -136,9 +178,18 @@ final class NotificationFeed: ObservableObject {
             let s = (a?[.size] as? NSNumber)?.int64Value ?? 0
             return "\(d)/\(s)"
         }.joined(separator: "|")
+        watch(path)
         if stamp == lastStamp { return }
 
-        // Work on a private copy so the live database is never locked or changed.
+        // Fast path: read the live list directly, read-only.
+        let uriPath = path.replacingOccurrences(of: "%", with: "%25").replacingOccurrences(of: " ", with: "%20")
+            .replacingOccurrences(of: "?", with: "%3f").replacingOccurrences(of: "#", with: "%23")
+        if let found = query(dbPath: "file:" + uriPath + "?mode=ro", uri: true) {
+            finish(found, stamp: stamp)
+            return
+        }
+
+        // Fallback: work on a private copy so the live list is never locked.
         let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("NotchAllNotifications", isDirectory: true)
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let copy = dir.appendingPathComponent("db")
@@ -153,13 +204,20 @@ final class NotificationFeed: ObservableObject {
             setAccess(.needsFullDiskAccess)
             return
         }
+        guard let found = query(dbPath: copy.path, uri: false) else { return } // try again on the next look
+        finish(found, stamp: stamp)
+    }
 
+    /// Reads notifications newer than the last one seen. nil when the list can't be read.
+    private func query(dbPath: String, uri: Bool) -> [NotifItem]? {
         var db: OpaquePointer?
-        guard sqlite3_open_v2(copy.path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, let db else {
+        let flags = uri ? (SQLITE_OPEN_READONLY | SQLITE_OPEN_URI) : SQLITE_OPEN_READWRITE
+        guard sqlite3_open_v2(dbPath, &db, flags, nil) == SQLITE_OK, let db else {
             sqlite3_close(db)
-            return
+            return nil
         }
         defer { sqlite3_close(db) }
+        sqlite3_busy_timeout(db, 150)
 
         let first = lastID < 0
         let sql = """
@@ -170,18 +228,17 @@ final class NotificationFeed: ObservableObject {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
             sqlite3_finalize(stmt)
-            setAccess(.unavailable)
-            return
+            return nil
         }
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_int64(stmt, 1, max(lastID, 0))
         sqlite3_bind_int(stmt, 2, first ? 30 : 20)
 
         var found: [NotifItem] = []
-        var newest = lastID
-        while sqlite3_step(stmt) == SQLITE_ROW {
+        var rc = sqlite3_step(stmt)
+        while rc == SQLITE_ROW {
+            defer { rc = sqlite3_step(stmt) }
             let recID = sqlite3_column_int64(stmt, 0)
-            newest = max(newest, recID)
             var bundle = sqlite3_column_text(stmt, 1).map { String(cString: $0) } ?? ""
             guard let blob = sqlite3_column_blob(stmt, 2) else { continue }
             let data = Data(bytes: blob, count: Int(sqlite3_column_bytes(stmt, 2)))
@@ -189,12 +246,13 @@ final class NotificationFeed: ObservableObject {
             else { continue }
             let req = plist["req"] as? [String: Any] ?? [:]
             if bundle.isEmpty { bundle = plist["app"] as? String ?? "" }
-            if bundle.isEmpty || bundle.caseInsensitiveCompare(ownBundle) == .orderedSame { continue }
-
+            if bundle.isEmpty || bundle.caseInsensitiveCompare(ownBundle) == .orderedSame {
+                found.append(NotifItem(id: recID, bundleID: "", appName: "", title: "", subtitle: "", body: "", date: Date()))
+                continue
+            }
             let title = (req["titl"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let subtitle = (req["subt"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let body = (req["body"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if title.isEmpty && body.isEmpty { continue }
 
             var date = Date()
             if sqlite3_column_type(stmt, 3) != SQLITE_NULL {
@@ -205,10 +263,17 @@ final class NotificationFeed: ObservableObject {
             found.append(NotifItem(id: recID, bundleID: bundle, appName: appName(for: bundle),
                                    title: title, subtitle: subtitle, body: body, date: date))
         }
+        if rc != SQLITE_DONE { return nil } // busy or locked: try again on the next look
+        return found
+    }
+
+    /// Records what was read and tells the UI about new notifications.
+    private func finish(_ rows: [NotifItem], stamp: String) {
+        let isFirst = lastID < 0
+        lastID = max(lastID, rows.map(\.id).max() ?? 0, 0)
         lastStamp = stamp
-        let isFirst = first
-        lastID = max(newest, 0)
         setAccess(.ok)
+        let found = rows.filter { !$0.bundleID.isEmpty && !($0.title.isEmpty && $0.body.isEmpty) }
         guard !found.isEmpty else { return }
 
         DispatchQueue.main.async {
