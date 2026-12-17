@@ -73,7 +73,7 @@ final class NotchViewModel: ObservableObject {
     /// While true the panel stays open even when the mouse leaves (alarm ringing).
     @Published var pinned = false
 
-    static let canvas = CGSize(width: 920, height: 340)
+    static let canvas = CGSize(width: 920, height: 450)
     static let wing: CGFloat = 38
 
     var openSettings: (() -> Void)?
@@ -81,11 +81,26 @@ final class NotchViewModel: ObservableObject {
     var openAbout: (() -> Void)?
     private var peekWork: DispatchWorkItem?
 
-    var openSize: CGSize { CGSize(width: 780, height: 210 + extraHeight) }
+    var openSize: CGSize {
+        let tabExtra: CGFloat = tab == .shelf ? 100 : (tab == .notifications ? 70 : 0)
+        return CGSize(width: 780, height: 210 + extraHeight + tabExtra)
+    }
+
+    /// A notification shown inside the open panel (when the notch is already open).
+    @Published var inlineNotif: NotifItem?
+    private var inlineWork: DispatchWorkItem?
+
+    func showInline(_ item: NotifItem, seconds: Double = 4.5) {
+        inlineWork?.cancel()
+        inlineNotif = item
+        let work = DispatchWorkItem { [weak self] in self?.inlineNotif = nil }
+        inlineWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
 
     var peekSize: CGSize {
         if peek?.notif != nil {
-            return CGSize(width: max(notchSize.width + 2 * Self.wing, 470), height: notchSize.height + 64)
+            return CGSize(width: max(notchSize.width + 2 * Self.wing, 540), height: notchSize.height + 82)
         }
         if peek?.level != nil {
             return CGSize(width: max(notchSize.width + 2 * Self.wing, 340), height: notchSize.height + 30)

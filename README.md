@@ -38,7 +38,7 @@ Move your mouse to the notch and it opens. Move away and it tucks back in.
 - While a song plays, small album art and a live equalizer sit beside the notch
 
 ### 🔔 Notifications in the notch
-- New notifications from your apps (Messages, WhatsApp, Slack, Mail, Calendar…) drop out of the notch as a clean banner with the app's icon, title and message
+- New notifications from your apps (Messages, WhatsApp, Slack, Mail, Calendar…) drop out of the notch as a clean banner with the app's icon, title and a two-line message; several in a row show one after another, and a banner slides up inside the panel when it's already open
 - Hover the banner to open the list; click a notification to open its app
 - A bell in the panel with a count of new ones, plus Clear all, Copy text and Remove
 - Needs **Full Disk Access** (System Settings › Privacy & Security › Full Disk Access) to read macOS's notification list. It's read on your Mac only; nothing is sent anywhere
@@ -103,6 +103,8 @@ open -g "notchall://progress?id=export&done=1"                            # fini
 
 ### 📸 Screenshot shelf
 - Every new screenshot or screen recording lands on the Shelf, ready to drag into any app
+- Files sit in a grid that wraps onto new rows, so nothing hides off to the side
+- **Folders**: make folders, drag files onto them, rename and color them, or press **Sort** to put loose files into Images, Videos, Audio, Documents and more
 
 ### 📋 Clipboard history
 - The last 100 texts you copied, searchable; click one to copy it again

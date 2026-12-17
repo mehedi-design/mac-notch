@@ -25,6 +25,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let net = NetSpeedMonitor()
     let notifications = NotificationFeed()
     private var aboutWindow: NSWindow?
+    private var notifQueue: [NotifItem] = []
+    private var notifShowing = false
+
+    /// Shows queued notifications one after another as banners.
+    private func showNextNotification() {
+        guard !notifShowing, !notifQueue.isEmpty else { return }
+        let item = notifQueue.removeFirst()
+        notifShowing = true
+        if vm.state == .open {
+            vm.showInline(item)
+        } else {
+            vm.showPeek(PeekMessage(icon: "bell.fill", text: item.headline, color: .white, notif: item), seconds: 5.5)
+        }
+        let hold = notifQueue.isEmpty ? 5.5 : 3.5
+        DispatchQueue.main.asyncAfter(deadline: .now() + hold) { [weak self] in
+            self?.notifShowing = false
+            self?.showNextNotification()
+        }
+    }
     let settingsModel = SettingsModel()
 
     private var controller: NotchWindowController?
@@ -66,9 +85,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         vm.openSettings = { [weak self] in self?.showSettings() }
         vm.openAbout = { [weak self] in self?.showAbout() }
 
-        notifications.onNew = { [weak self] item in
+        notifications.onNew = { [weak self] items in
             guard let self, self.notifications.enabled else { return }
-            self.vm.showPeek(PeekMessage(icon: "bell.fill", text: item.headline, color: .white, notif: item), seconds: 6)
+            self.notifQueue.append(contentsOf: items.reversed()) // oldest first
+            if self.notifQueue.count > 5 { self.notifQueue = Array(self.notifQueue.suffix(5)) }
+            self.showNextNotification()
         }
         notifications.start()
 

@@ -34,8 +34,8 @@ final class NotificationFeed: ObservableObject {
     @Published private(set) var unread = 0
     @Published private(set) var access: Access = .unknown
 
-    /// Called on the main thread for the newest notification that just arrived.
-    var onNew: ((NotifItem) -> Void)?
+    /// Called on the main thread with notifications that just arrived, newest first.
+    var onNew: (([NotifItem]) -> Void)?
 
     private let queue = DispatchQueue(label: "com.nirobislam.notchall.notifications", qos: .utility)
     private var timer: Timer?
@@ -282,10 +282,8 @@ final class NotificationFeed: ObservableObject {
             guard !fresh.isEmpty else { return }
             self.items = Array((fresh + self.items).prefix(self.maxItems))
             if isFirst { return } // history from before NotchAll started: no banner
-            // Only alert for notifications that just arrived, not old ones that moved.
-            let recent = fresh.filter { Date().timeIntervalSince($0.date) < 120 }
-            self.unread += recent.count
-            if let newest = recent.first { self.onNew?(newest) }
+            self.unread += fresh.count
+            self.onNew?(fresh)
         }
     }
 

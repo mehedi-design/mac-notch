@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import QuickLookThumbnailing
 
 struct OpenView: View {
@@ -33,6 +34,28 @@ struct OpenView: View {
             }
             Spacer().frame(height: 12)
         }
+        .overlay(alignment: .bottom) {
+            if let n = vm.inlineNotif {
+                NotificationBanner(item: n)
+                    .padding(.bottom, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color(white: 0.14))
+                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(Color.white.opacity(0.1), lineWidth: 1))
+                            .shadow(color: .black.opacity(0.6), radius: 16, y: 6)
+                    )
+                    .frame(maxWidth: 560)
+                    .padding(.bottom, 14)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        vm.tab = .notifications
+                        vm.inlineNotif = nil
+                    }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: vm.inlineNotif)
     }
 
     private var header: some View {
@@ -411,8 +434,10 @@ struct ShelfTab: View {
     var targeted: Bool
     @EnvironmentObject var shelf: ShelfStore
 
+    private let columns = [GridItem(.adaptive(minimum: 78, maximum: 92), spacing: 8, alignment: .top)]
+
     var body: some View {
-        if shelf.items.isEmpty || targeted {
+        if shelf.isEmpty && shelf.openFolder == nil {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
                 .foregroundStyle(targeted ? Color.green : Color.white.opacity(0.3))
@@ -422,7 +447,7 @@ struct ShelfTab: View {
                         Text(targeted ? "Drop to add" : "Drag files here")
                             .font(.system(size: 13, weight: .medium))
                         if !targeted {
-                            Text("Drag them out again anywhere, any time")
+                            Text("Drag them out again anywhere, any time. Make folders to keep them tidy.")
                                 .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
                         }
                     }
@@ -430,28 +455,172 @@ struct ShelfTab: View {
                 }
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Shelf · \(shelf.items.count) file\(shelf.items.count == 1 ? "" : "s")").font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.6))
-                    Spacer()
-                    Button { shelf.airDrop(shelf.items) } label: {
-                        Label("AirDrop", systemImage: "airplayaudio")
-                    }
-                    Button { shelf.clear() } label: {
-                        Label("Clear", systemImage: "trash")
-                    }
-                }
-                .buttonStyle(.plain)
-                .font(.system(size: 11))
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(shelf.items, id: \.self) { url in
+                header
+                ScrollView(.vertical, showsIndicators: true) {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+                        if shelf.openFolder == nil {
+                            ForEach(shelf.folders) { folder in
+                                ShelfFolderTile(folder: folder)
+                            }
+                        }
+                        ForEach(shelf.visibleItems, id: \.self) { url in
                             ShelfItemView(url: url)
                         }
                     }
+                    .padding(.bottom, 4)
+                    if let f = shelf.openFolder, f.paths.isEmpty {
+                        Text("This folder is empty. Drop files here, or drag them onto the folder.")
+                            .font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .overlay {
+                    if targeted {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color.green, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+                            .allowsHitTesting(false)
+                    }
                 }
             }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            if let f = shelf.openFolder {
+                Button { shelf.openFolderView(nil) } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
+                        Text("Shelf")
+                    }
+                }
+                Image(systemName: "folder.fill").foregroundStyle(Color(nsColor: ShelfFolder.colors[f.colorIndex % ShelfFolder.colors.count]))
+                Text("\(f.name) · \(f.paths.count) file\(f.paths.count == 1 ? "" : "s")")
+                    .font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                Spacer()
+                Button { shelf.airDrop(f.urls) } label: { Label("AirDrop", systemImage: "airplayaudio") }
+                Button { shelf.startRename(f.id) } label: { Label("Rename", systemImage: "pencil") }
+            } else {
+                Text("Shelf · \(shelf.totalCount) file\(shelf.totalCount == 1 ? "" : "s")")
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.6))
+                Spacer()
+                Button { _ = shelf.newFolder() } label: { Label("New folder", systemImage: "folder.badge.plus") }
+                Button { shelf.sortByType() } label: { Label("Sort", systemImage: "square.grid.3x1.folder.badge.plus") }
+                    .help("Sort loose files into folders by type")
+                    .disabled(shelf.items.isEmpty)
+                Button { shelf.airDrop(shelf.items + shelf.folders.flatMap(\.urls)) } label: {
+                    Label("AirDrop", systemImage: "airplayaudio")
+                }
+                Button { shelf.clear() } label: { Label("Clear", systemImage: "trash") }
+            }
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 11))
+        .overlay {
+            if shelf.renamingID != nil, shelf.openFolder?.id == shelf.renamingID {
+                renameField.frame(maxWidth: .infinity, alignment: .leading).background(Color.black)
+            }
+        }
+    }
+
+    private var renameField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "folder.fill").font(.system(size: 11))
+            TextField("Folder name", text: Binding(get: { shelf.renameText }, set: { shelf.renameText = $0 }))
+                .textFieldStyle(.plain).font(.system(size: 12, weight: .semibold))
+                .onSubmit { shelf.commitRename() }
+            Button("Done") { shelf.commitRename() }.buttonStyle(.plain).font(.system(size: 11, weight: .semibold))
+        }
+        .padding(.horizontal, 8).padding(.vertical, 3)
+        .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 7))
+    }
+}
+
+struct ShelfFolderTile: View {
+    let folder: ShelfFolder
+    @EnvironmentObject var shelf: ShelfStore
+
+    private var color: Color { Color(nsColor: ShelfFolder.colors[folder.colorIndex % ShelfFolder.colors.count]) }
+    private var isDropTarget: Bool { shelf.dropFolderID == folder.id }
+
+    private var dropBinding: Binding<Bool> {
+        Binding(get: { shelf.dropFolderID == folder.id }, set: { on in
+            if on {
+                shelf.dropFolderID = folder.id
+            } else if shelf.dropFolderID == folder.id {
+                shelf.dropFolderID = nil
+            }
+        })
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ZStack {
+                Image(systemName: "folder.fill")
+                    .resizable().aspectRatio(contentMode: .fit)
+                    .frame(width: 60, height: 50)
+                    .foregroundStyle(color.gradient)
+                    .shadow(color: color.opacity(0.35), radius: isDropTarget ? 10 : 4, y: 2)
+                // up to three small previews peeking out of the folder
+                HStack(spacing: -10) {
+                    ForEach(Array(folder.urls.prefix(3).enumerated()), id: \.offset) { i, url in
+                        Image(nsImage: shelf.thumbs[url] ?? NSWorkspace.shared.icon(forFile: url.path))
+                            .resizable().aspectRatio(contentMode: .fill)
+                            .frame(width: 20, height: 20)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.black.opacity(0.4), lineWidth: 0.5))
+                            .rotationEffect(.degrees(Double(i - 1) * 8))
+                            .task(id: url) { await shelf.loadThumb(url) }
+                    }
+                }
+                .offset(y: 4)
+                Text("\(folder.paths.count)")
+                    .font(.system(size: 9, weight: .bold)).monospacedDigit()
+                    .padding(.horizontal, 5).padding(.vertical, 1)
+                    .background(Color.black.opacity(0.55), in: Capsule())
+                    .offset(x: 22, y: 16)
+            }
+            .frame(width: 66, height: 62)
+            .scaleEffect(isDropTarget ? 1.1 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isDropTarget)
+
+            if shelf.renamingID == folder.id && shelf.openFolderID == nil {
+                TextField("Name", text: Binding(get: { shelf.renameText }, set: { shelf.renameText = $0 }))
+                    .textFieldStyle(.plain).font(.system(size: 10, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 4).padding(.vertical, 1)
+                    .background(Color.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
+                    .frame(width: 78)
+                    .onSubmit { shelf.commitRename() }
+            } else {
+                Text(folder.name).font(.system(size: 10, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                    .frame(width: 78)
+            }
+        }
+        .frame(width: 82)
+        .contentShape(Rectangle())
+        .onTapGesture { shelf.openFolderView(folder.id) }
+        .onDrop(of: [UTType.fileURL], isTargeted: dropBinding) { providers in
+            for p in providers {
+                _ = p.loadObject(ofClass: URL.self) { url, _ in
+                    guard let url else { return }
+                    DispatchQueue.main.async { shelf.move([url], toFolder: folder.id) }
+                }
+            }
+            return true
+        }
+        .contextMenu {
+            Button("Open") { shelf.openFolderView(folder.id) }
+            Button("Rename") { shelf.startRename(folder.id) }
+            Menu("Color") {
+                ForEach(0..<ShelfFolder.colors.count, id: \.self) { i in
+                    Button(["Blue", "Teal", "Green", "Yellow", "Orange", "Pink", "Purple", "Gray"][i]) { shelf.setColor(folder.id, i) }
+                }
+            }
+            Button("AirDrop all") { shelf.airDrop(folder.urls) }
+            Divider()
+            Button("Ungroup (put files back on the Shelf)") { shelf.ungroup(folder.id) }
+            Button("Remove folder and its files from the Shelf") { shelf.deleteFolder(folder.id) }
         }
     }
 }
@@ -477,9 +646,9 @@ struct ShelfItemView: View {
                 }
             }
             Text(url.lastPathComponent).font(.system(size: 10)).lineLimit(1).truncationMode(.middle)
-                .frame(width: 76)
+                .frame(width: 78)
         }
-        .frame(width: 80)
+        .frame(width: 82)
         .onHover { h in if h { shelf.hovered = url } else if shelf.hovered == url { shelf.hovered = nil } }
         .onTapGesture(count: 2) { shelf.open(url) }
         .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
@@ -488,11 +657,21 @@ struct ShelfItemView: View {
             Button("Show in Finder") { shelf.reveal(url) }
             Button("AirDrop") { shelf.airDrop([url]) }
             Divider()
-            Button("Remove from Shelf") { shelf.remove(url) }
+            Menu("Move to folder") {
+                ForEach(shelf.folders.filter { $0.id != shelf.openFolderID }) { f in
+                    Button(f.name) { shelf.move([url], toFolder: f.id) }
+                }
+                if !shelf.folders.isEmpty { Divider() }
+                Button("New folder…") { _ = shelf.newFolder(with: [url]) }
+            }
+            if shelf.openFolderID != nil {
+                Button("Move out to the Shelf") { shelf.moveToTop([url]) }
+            }
+            Divider()
+            Button(shelf.openFolderID == nil ? "Remove from Shelf" : "Remove from folder") { shelf.remove(url) }
         }
         .task(id: url) { await shelf.loadThumb(url) }
     }
-
 }
 
 // MARK: - Note

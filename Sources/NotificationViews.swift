@@ -5,8 +5,9 @@ struct NotificationBanner: View {
     let item: NotifItem
 
     var body: some View {
-        HStack(alignment: .center, spacing: 11) {
-            AppIcon(bundleID: item.bundleID, size: 34)
+        HStack(alignment: .center, spacing: 12) {
+            AppIcon(bundleID: item.bundleID, size: 42)
+                .shadow(color: .black.opacity(0.5), radius: 4, y: 2)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(item.appName.uppercased())
@@ -15,24 +16,26 @@ struct NotificationBanner: View {
                         .foregroundStyle(Color.white.opacity(0.5))
                         .lineLimit(1)
                     Spacer(minLength: 4)
-                    Text("now")
+                    Text(NotificationRow.ago(item.date))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.45))
                 }
                 Text(item.headline)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .lineLimit(1)
                 if !item.detail.isEmpty {
                     Text(item.detail)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.white.opacity(0.72))
-                        .lineLimit(1)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Color.white.opacity(0.75))
+                        .lineLimit(2)
                         .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 6)
+        .padding(.horizontal, 24)
+        .padding(.top, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

@@ -77,6 +77,7 @@ struct NotchRootView: View {
         .animation(.spring(response: 0.38, dampingFraction: 0.82), value: vm.state)
         .animation(.spring(response: 0.38, dampingFraction: 0.82), value: wingsVisible)
         .animation(.easeInOut(duration: 0.25), value: vm.extraHeight)
+        .animation(.spring(response: 0.38, dampingFraction: 0.82), value: vm.tab)
         .onDrop(of: [UTType.fileURL], isTargeted: $vm.dropTargeted) { providers in
             loadFiles(providers)
             return true
@@ -131,7 +132,7 @@ struct NotchRootView: View {
                     if vm.tab == .launcher {
                         favorites.add([url])
                     } else {
-                        shelf.add([url])
+                        shelf.addHere([url])
                         vm.tab = .shelf
                     }
                 }
