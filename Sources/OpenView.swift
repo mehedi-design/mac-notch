@@ -487,7 +487,41 @@ struct ShelfTab: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            if let f = shelf.openFolder {
+            if !shelf.selection.isEmpty {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                Text("\(shelf.selection.count) selected").font(.system(size: 11, weight: .semibold))
+                Button(shelf.selection.count == shelf.visibleItems.count ? "Select none" : "Select all") {
+                    if shelf.selection.count == shelf.visibleItems.count { shelf.clearSelection() } else { shelf.selectAll() }
+                }
+                .foregroundStyle(.white.opacity(0.7))
+                Spacer()
+                Menu {
+                    ForEach(shelf.folders.filter { $0.id != shelf.openFolderID }) { f in
+                        Button(f.name) { shelf.moveSelection(toFolder: f.id) }
+                    }
+                    if !shelf.folders.isEmpty { Divider() }
+                    Button("New folder with these…") {
+                        _ = shelf.newFolder(with: shelf.selectedURLs)
+                        shelf.clearSelection()
+                    }
+                    if shelf.openFolderID != nil {
+                        Button("Move out to the Shelf") {
+                            shelf.moveToTop(shelf.selectedURLs)
+                            shelf.clearSelection()
+                        }
+                    }
+                } label: {
+                    Label("Move to", systemImage: "folder")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                Button { shelf.airDrop(shelf.selectedURLs) } label: { Label("AirDrop", systemImage: "airplayaudio") }
+                Button { shelf.copyToPasteboard(shelf.selectedURLs) } label: { Label("Copy", systemImage: "doc.on.doc") }
+                    .help("Copy the files, then paste them in Finder or any app")
+                Button { shelf.remove(shelf.selectedURLs) } label: { Label("Remove", systemImage: "trash") }
+                Button { shelf.clearSelection() } label: { Text("Done").fontWeight(.semibold) }
+            } else if let f = shelf.openFolder {
                 Button { shelf.openFolderView(nil) } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
@@ -604,7 +638,11 @@ struct ShelfFolderTile: View {
             for p in providers {
                 _ = p.loadObject(ofClass: URL.self) { url, _ in
                     guard let url else { return }
-                    DispatchQueue.main.async { shelf.move([url], toFolder: folder.id) }
+                    DispatchQueue.main.async {
+                        let urls = shelf.selection.contains(url) ? shelf.selectedURLs : [url]
+                        shelf.move(urls, toFolder: folder.id)
+                        shelf.selection.subtract(urls)
+                    }
                 }
             }
             return true
@@ -629,6 +667,8 @@ struct ShelfItemView: View {
     let url: URL
     @EnvironmentObject var shelf: ShelfStore
 
+    private var isSelected: Bool { shelf.selection.contains(url) }
+
     var body: some View {
         VStack(spacing: 4) {
             ZStack(alignment: .topTrailing) {
@@ -636,7 +676,15 @@ struct ShelfItemView: View {
                     .resizable().aspectRatio(contentMode: .fit)
                     .frame(width: 62, height: 62)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
-                if shelf.hovered == url {
+                    .padding(3)
+                    .background(isSelected ? Color.accentColor.opacity(0.35) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(isSelected ? Color.accentColor : Color.clear, lineWidth: 2))
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 15))
+                        .foregroundStyle(Color.white, Color.accentColor)
+                        .offset(x: 2, y: -2)
+                } else if shelf.hovered == url && shelf.selection.isEmpty {
                     Button { shelf.remove(url) } label: {
                         Image(systemName: "xmark.circle.fill").font(.system(size: 14))
                             .foregroundStyle(Color.white, Color.black.opacity(0.7))
@@ -650,25 +698,47 @@ struct ShelfItemView: View {
         }
         .frame(width: 82)
         .onHover { h in if h { shelf.hovered = url } else if shelf.hovered == url { shelf.hovered = nil } }
-        .onTapGesture(count: 2) { shelf.open(url) }
+        .contentShape(Rectangle())
+        .gesture(TapGesture(count: 2).onEnded { shelf.open(url) }
+            .exclusively(before: TapGesture().onEnded { shelf.tap(url) }))
         .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
         .contextMenu {
-            Button("Open") { shelf.open(url) }
-            Button("Show in Finder") { shelf.reveal(url) }
-            Button("AirDrop") { shelf.airDrop([url]) }
+            let targets = shelf.targets(for: url)
+            let n = targets.count
+            if n == 1 {
+                Button("Open") { shelf.open(url) }
+                Button("Show in Finder") { shelf.reveal(url) }
+            }
+            Button(n > 1 ? "AirDrop \(n) files" : "AirDrop") { shelf.airDrop(targets) }
+            Button(n > 1 ? "Copy \(n) files" : "Copy file") { shelf.copyToPasteboard(targets) }
             Divider()
-            Menu("Move to folder") {
+            Menu(n > 1 ? "Move \(n) files to folder" : "Move to folder") {
                 ForEach(shelf.folders.filter { $0.id != shelf.openFolderID }) { f in
-                    Button(f.name) { shelf.move([url], toFolder: f.id) }
+                    Button(f.name) {
+                        shelf.move(targets, toFolder: f.id)
+                        shelf.selection.subtract(targets)
+                    }
                 }
                 if !shelf.folders.isEmpty { Divider() }
-                Button("New folder…") { _ = shelf.newFolder(with: [url]) }
+                Button("New folder…") {
+                    _ = shelf.newFolder(with: targets)
+                    shelf.selection.subtract(targets)
+                }
             }
             if shelf.openFolderID != nil {
-                Button("Move out to the Shelf") { shelf.moveToTop([url]) }
+                Button("Move out to the Shelf") {
+                    shelf.moveToTop(targets)
+                    shelf.selection.subtract(targets)
+                }
             }
             Divider()
-            Button(shelf.openFolderID == nil ? "Remove from Shelf" : "Remove from folder") { shelf.remove(url) }
+            if n == 1 && !shelf.selection.contains(url) {
+                Button("Select") { shelf.selection.insert(url) }
+            }
+            Button("Select all") { shelf.selectAll() }
+            Button(n > 1 ? "Remove \(n) files" : (shelf.openFolderID == nil ? "Remove from Shelf" : "Remove from folder")) {
+                shelf.remove(targets)
+            }
         }
         .task(id: url) { await shelf.loadThumb(url) }
     }

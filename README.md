@@ -104,6 +104,7 @@ open -g "notchall://progress?id=export&done=1"                            # fini
 ### 📸 Screenshot shelf
 - Every new screenshot or screen recording lands on the Shelf, ready to drag into any app
 - Files sit in a grid that wraps onto new rows, so nothing hides off to the side
+- **Select many at once**: click files to pick them (⌘-click or Shift-click work too), then move them to a folder, AirDrop, copy or remove them together
 - **Folders**: make folders, drag files onto them, rename and color them, or press **Sort** to put loose files into Images, Videos, Audio, Documents and more
 
 ### 📋 Clipboard history

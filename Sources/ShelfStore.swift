@@ -32,6 +32,10 @@ final class ShelfStore: ObservableObject {
     /// Folder a file is being dragged over.
     @Published var dropFolderID: UUID?
 
+    /// Files picked for a group action.
+    @Published var selection: Set<URL> = []
+    private var anchor: URL?
+
     @Published var thumbs: [URL: NSImage] = [:]
     @Published var hovered: URL?
 
@@ -85,6 +89,7 @@ final class ShelfStore: ObservableObject {
     }
 
     func remove(_ u: URL) {
+        selection.remove(u)
         if let id = openFolderID, let i = folders.firstIndex(where: { $0.id == id }) {
             folders[i].paths.removeAll { $0 == u.path }
         } else {
@@ -94,6 +99,7 @@ final class ShelfStore: ObservableObject {
 
     /// Clears what is on screen: the open folder's files, or the whole Shelf.
     func clear() {
+        clearSelection()
         if let id = openFolderID, let i = folders.firstIndex(where: { $0.id == id }) {
             folders[i].paths.removeAll()
         } else {
@@ -134,6 +140,7 @@ final class ShelfStore: ObservableObject {
 
     func openFolderView(_ id: UUID?) {
         renamingID = nil
+        clearSelection()
         openFolderID = id
     }
 
@@ -195,6 +202,50 @@ final class ShelfStore: ObservableObject {
                 move(urls, toFolder: id)
             }
         }
+    }
+
+    // MARK: - Selection
+
+    /// Selected files in the order they appear on screen.
+    var selectedURLs: [URL] { visibleItems.filter { selection.contains($0) } }
+
+    /// Click on a file: Shift picks a range; ⌘ or an existing selection toggles; otherwise picks just this one.
+    func tap(_ url: URL) {
+        let mods = NSEvent.modifierFlags
+        let list = visibleItems
+        if mods.contains(.shift), let a = anchor, let i = list.firstIndex(of: a), let j = list.firstIndex(of: url) {
+            for u in list[min(i, j)...max(i, j)] { selection.insert(u) }
+        } else if mods.contains(.command) || !selection.isEmpty {
+            if selection.contains(url) { selection.remove(url) } else { selection.insert(url) }
+            anchor = url
+        } else {
+            selection = [url]
+            anchor = url
+        }
+    }
+
+    func selectAll() { selection = Set(visibleItems) }
+    func clearSelection() { selection.removeAll(); anchor = nil }
+
+    /// The files an action on `url` should apply to: the whole selection if `url` is part of it.
+    func targets(for url: URL) -> [URL] {
+        selection.contains(url) && selection.count > 1 ? selectedURLs : [url]
+    }
+
+    func remove(_ urls: [URL]) {
+        for u in urls { remove(u) }
+        selection.subtract(urls)
+    }
+
+    func moveSelection(toFolder id: UUID) {
+        move(selectedURLs, toFolder: id)
+        clearSelection()
+    }
+
+    func copyToPasteboard(_ urls: [URL]) {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.writeObjects(urls as [NSURL])
     }
 
     // MARK: - Actions
