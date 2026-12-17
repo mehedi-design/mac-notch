@@ -130,7 +130,7 @@ final class NotificationFeed: ObservableObject {
         if inode == 0 || (inode == watchedInode && watcher != nil) { return }
         watcher?.cancel()
         watcher = nil
-        let fd = open(wal, O_EVTONLY)
+        let fd = Darwin.open(wal, O_EVTONLY)
         guard fd >= 0 else { return }
         let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .extend, .delete, .rename], queue: queue)
         src.setEventHandler { [weak self, weak src] in
@@ -148,7 +148,7 @@ final class NotificationFeed: ObservableObject {
                 self.reading = false
             }
         }
-        src.setCancelHandler { close(fd) }
+        src.setCancelHandler { Darwin.close(fd) }
         src.resume()
         watcher = src
         watchedInode = inode
