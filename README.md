@@ -138,7 +138,26 @@ brew tap niruvai/tap && brew trust niruvai/tap && brew install --cask notchall
 ```
 
 **Or manually:** download [NotchAll.zip](https://github.com/niruvai/notchall/releases/latest/download/NotchAll.zip), unzip, and move **NotchAll.app** to Applications.
-The app is not notarized, so the first time, right-click it and choose **Open** (or run `xattr -dr com.apple.quarantine /Applications/NotchAll.app`).
+
+### "Apple could not verify NotchAll…"
+
+NotchAll is free and isn't notarized by Apple (that needs a paid Apple developer account), so the first time you open a downloaded copy, macOS shows **"NotchAll" Not Opened**. The app is safe; you only need to allow it once:
+
+1. In that message, click **Done** (not *Move to Trash*).
+2. Make sure **NotchAll.app** is in your **Applications** folder.
+3. Open **System Settings › Privacy & Security** and scroll down to **Security**.
+4. Next to *"NotchAll" was blocked…*, click **Open Anyway** and enter your Mac password.
+5. Open NotchAll again and click **Open**.
+
+On macOS 15 Sequoia and later, right-click › Open no longer skips this message, so use the steps above.
+
+**Faster:** run this once in Terminal instead, then open NotchAll normally:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/NotchAll.app
+```
+
+The one-line Terminal install above doesn't show this message at all. You only do this once: later updates install themselves.
 
 On first launch macOS will ask for:
 - **Location**: for accurate prayer times (optional, you can type a city instead)
