@@ -4,6 +4,7 @@ name: Release
 # this workflow builds a universal app and publishes a GitHub Release (vX.Y.Z).
 # Installed copies of NotchAll then update themselves automatically.
 # If a run fails because no runner was available, just re-run it.
+# If a push starts no run, start it by hand: gh workflow run Release
 
 on:
   push:
