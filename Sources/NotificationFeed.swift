@@ -204,7 +204,10 @@ final class NotificationFeed: ObservableObject {
             setAccess(.needsFullDiskAccess)
             return
         }
-        guard let found = query(dbPath: copy.path, uri: false) else { return } // try again on the next look
+        let found = query(dbPath: copy.path, uri: false)
+        // Other apps' notification text: don't leave the copy lying around.
+        for suffix in ["", "-wal", "-shm"] { try? fm.removeItem(atPath: copy.path + suffix) }
+        guard let found else { return } // try again on the next look
         finish(found, stamp: stamp)
     }
 

@@ -7,7 +7,7 @@
 <p align="center">
   A free app that turns your <b>MacBook notch</b> into a useful little control center.<br>
   Music from any app, meetings, clipboard history, screenshots, hidden menu bar icons, prayer times, CPU & RAM and more, all in the notch.<br>
-  <a href="https://www.nirobislam.com/notchall"><b>Website</b></a> · <a href="https://github.com/niruvai/notchall/releases/latest/download/NotchAll.zip"><b>Download</b></a> · <a href="https://www.nirobislam.com/bn/notchall">বাংলা</a>
+  <a href="https://www.nirobislam.com/notchall"><b>Website</b></a> · <a href="https://github.com/mehedi-design/mac-notch/releases/latest/download/NotchAll.zip"><b>Download</b></a> · <a href="https://www.nirobislam.com/bn/notchall">বাংলা</a>
 </p>
 
 <p align="center">
@@ -15,8 +15,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/niruvai/notchall/releases/latest"><img src="https://img.shields.io/github/v/release/niruvai/notchall?label=download&color=6366f1" alt="Latest release"></a>
-  <a href="https://github.com/niruvai/notchall/releases"><img src="https://img.shields.io/github/downloads/niruvai/notchall/total?color=22d3ee" alt="Downloads"></a>
+  <a href="https://github.com/mehedi-design/mac-notch/releases/latest"><img src="https://img.shields.io/github/v/release/mehedi-design/mac-notch?label=download&color=6366f1" alt="Latest release"></a>
+  <a href="https://github.com/mehedi-design/mac-notch/releases"><img src="https://img.shields.io/github/downloads/mehedi-design/mac-notch/total?color=22d3ee" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-blue" alt="macOS 14+">
   <img src="https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-8b5cf6" alt="Universal">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-free%20to%20use%2C%20no%20selling-f472b6" alt="Free to use, no selling"></a>
@@ -128,16 +128,10 @@ open -g "notchall://progress?id=export&done=1"                            # fini
 **One line in Terminal:**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/niruvai/notchall/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/mehedi-design/mac-notch/main/scripts/install.sh | bash
 ```
 
-**Homebrew:**
-
-```bash
-brew tap niruvai/tap && brew trust niruvai/tap && brew install --cask notchall
-```
-
-**Or manually:** download [NotchAll.zip](https://github.com/niruvai/notchall/releases/latest/download/NotchAll.zip), unzip, and move **NotchAll.app** to Applications.
+**Or manually:** download [NotchAll.zip](https://github.com/mehedi-design/mac-notch/releases/latest/download/NotchAll.zip), unzip, and move **NotchAll.app** to Applications.
 
 ### "Apple could not verify NotchAll…"
 
@@ -174,8 +168,8 @@ Works on any Mac with macOS 14 Sonoma or later. On Macs without a notch it shows
 ## 🛠 Build from source
 
 ```bash
-git clone https://github.com/niruvai/notchall.git
-cd notchall
+git clone https://github.com/mehedi-design/mac-notch.git
+cd mac-notch
 ./scripts/build.sh            # builds build/NotchAll.app and dist/NotchAll.zip
 ./scripts/build.sh --install  # builds and installs to /Applications
 ```

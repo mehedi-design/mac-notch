@@ -1,13 +1,13 @@
 import AppKit
 
-struct ClipItem: Codable, Identifiable, Equatable {
+struct ClipItem: Identifiable, Equatable {
     var id = UUID()
     var text: String
     var date: Date
     var app: String?
 }
 
-/// Remembers the last 100 pieces of copied text. Stored only on this Mac.
+/// Remembers the last 100 pieces of copied text, in memory only (gone when the app quits).
 /// Passwords copied from password managers are skipped.
 final class ClipboardHistory: ObservableObject {
     @Published var items: [ClipItem] = []
@@ -17,7 +17,6 @@ final class ClipboardHistory: ObservableObject {
     static let limit = 100
     private var lastCount: Int
     private var timer: Timer?
-    private var saveWork: DispatchWorkItem?
 
     private static let skipTypes: Set<String> = [
         "org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType",
@@ -32,19 +31,12 @@ final class ClipboardHistory: ObservableObject {
         return q.isEmpty ? items : items.filter { $0.text.localizedCaseInsensitiveContains(q) }
     }
 
-    private var fileURL: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support")
-        let dir = base.appendingPathComponent("NotchAll", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("clipboard.json")
-    }
-
     init() {
         lastCount = NSPasteboard.general.changeCount
-        if let data = try? Data(contentsOf: fileURL),
-           let saved = try? JSONDecoder().decode([ClipItem].self, from: data) {
-            items = saved
+        // History lives in memory only (copied text can hold secrets).
+        // Remove the file older versions wrote to disk.
+        if let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            try? FileManager.default.removeItem(at: base.appendingPathComponent("NotchAll/clipboard.json"))
         }
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.check() }
     }
@@ -64,7 +56,6 @@ final class ClipboardHistory: ObservableObject {
         items.removeAll { $0.text == text }
         items.insert(ClipItem(text: text, date: Date(), app: app), at: 0)
         if items.count > Self.limit { items.removeLast(items.count - Self.limit) }
-        save()
     }
 
     func copy(_ item: ClipItem) {
@@ -77,27 +68,13 @@ final class ClipboardHistory: ObservableObject {
         moved.date = Date()
         items.insert(moved, at: 0)
         lastCopiedID = moved.id
-        save()
     }
 
     func remove(_ item: ClipItem) {
         items.removeAll { $0.id == item.id }
-        save()
     }
 
     func clear() {
         items.removeAll()
-        save()
-    }
-
-    private func save() {
-        saveWork?.cancel()
-        let snapshot = items
-        let url = fileURL
-        let work = DispatchWorkItem {
-            if let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: url, options: .atomic) }
-        }
-        saveWork = work
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1, execute: work)
     }
 }

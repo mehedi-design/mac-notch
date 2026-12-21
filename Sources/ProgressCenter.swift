@@ -29,7 +29,12 @@ final class ProgressCenter: ObservableObject {
     func handle(url: URL) {
         guard url.scheme == "notchall" else { return }
         let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        func v(_ k: String) -> String? { q.first { $0.name == k }?.value }
+        // Anything (even a web page) can open this URL: keep text short and single-line.
+        func v(_ k: String) -> String? {
+            q.first { $0.name == k }?.value.map {
+                String($0.components(separatedBy: .controlCharacters).joined(separator: " ").prefix(60))
+            }
+        }
 
         let id = v("id") ?? v("title") ?? "default"
         if v("done") != nil { finish(id); return }
@@ -37,6 +42,7 @@ final class ProgressCenter: ObservableObject {
         var value = v("value").flatMap { Double($0) }
         if let x = value, x > 1 { value = min(1, x / 100) }   // 42 => 42%
         let title = v("title") ?? existing(id)?.title ?? "Working"
+        if existing(id) == nil, items.filter({ !$0.id.hasPrefix("dl:") }).count >= 5 { return }
         upsert(ProgressItem(id: id, title: title, value: value, detail: v("detail") ?? ""))
         if let x = value, x >= 1 { finish(id) }
     }

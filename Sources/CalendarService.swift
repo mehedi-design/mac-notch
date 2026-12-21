@@ -148,7 +148,11 @@ final class CalendarService: ObservableObject {
     static func findJoinURL(_ ev: EKEvent) -> URL? {
         let hosts = ["zoom.us", "meet.google.com", "teams.microsoft.com", "teams.live.com",
                      "webex.com", "whereby.com", "meet.jit.si", "gotomeeting.com", "facetime.apple.com"]
-        func match(_ u: URL) -> Bool { hosts.contains { (u.host ?? "").contains($0) } }
+        func match(_ u: URL) -> Bool {
+            guard let scheme = u.scheme?.lowercased(), scheme == "https" || scheme == "http",
+                  let host = u.host?.lowercased() else { return false }
+            return hosts.contains { host == $0 || host.hasSuffix("." + $0) }
+        }
         if let u = ev.url, match(u) { return u }
         let text = [ev.location, ev.notes].compactMap { $0 }.joined(separator: "\n")
         guard !text.isEmpty,

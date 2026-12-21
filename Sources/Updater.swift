@@ -1,9 +1,10 @@
 import AppKit
+import Security
 
 /// Auto-update from GitHub Releases: checks the latest release, downloads
 /// NotchAll.zip, swaps the app in place and relaunches.
 final class Updater: ObservableObject {
-    static let repo = "niruvai/notchall"
+    static let repo = "mehedi-design/mac-notch"
 
     @Published var latestVersion: String?
     @Published var updateAvailable = false
@@ -99,24 +100,33 @@ final class Updater: ObservableObject {
             unzip.waitUntilExit()
 
             let items = (try? fm.contentsOfDirectory(at: work, includingPropertiesForKeys: nil)) ?? []
-            guard let newApp = items.first(where: { $0.pathExtension == "app" }) else {
+            guard unzip.terminationStatus == 0,
+                  let newApp = items.first(where: { $0.pathExtension == "app" }) else {
+                try? fm.removeItem(at: work)
                 DispatchQueue.main.async { self.working = false; self.status = "Update package is invalid" }
                 return
             }
+            // Only install code signed by the same certificate as this copy.
+            guard Updater.signedLikeSelf(newApp) else {
+                try? fm.removeItem(at: work)
+                DispatchQueue.main.async { self.working = false; self.status = "Update rejected: signature doesn't match" }
+                return
+            }
 
-            let target = Bundle.main.bundleURL.path
-            let pid = ProcessInfo.processInfo.processIdentifier
+            // Paths go in as arguments, never pasted into the script text.
             let script = """
-            while kill -0 \(pid) 2>/dev/null; do sleep 0.3; done
-            rm -rf "\(target)"
-            /usr/bin/ditto "\(newApp.path)" "\(target)"
-            /usr/bin/xattr -dr com.apple.quarantine "\(target)" 2>/dev/null
-            /usr/bin/open "\(target)"
-            rm -rf "\(work.path)"
+            while kill -0 "$1" 2>/dev/null; do sleep 0.3; done
+            rm -rf "$2"
+            /usr/bin/ditto "$3" "$2"
+            /usr/bin/xattr -dr com.apple.quarantine "$2" 2>/dev/null
+            /usr/bin/open "$2"
+            rm -rf "$4"
             """
             let sh = Process()
             sh.executableURL = URL(fileURLWithPath: "/bin/bash")
-            sh.arguments = ["-c", script]
+            sh.arguments = ["-c", script, "notchall-update",
+                            String(ProcessInfo.processInfo.processIdentifier),
+                            Bundle.main.bundleURL.path, newApp.path, work.path]
             do {
                 try sh.run()
                 DispatchQueue.main.async {
@@ -128,5 +138,19 @@ final class Updater: ObservableObject {
                 DispatchQueue.main.async { self.working = false; self.status = "Update failed" }
             }
         }.resume()
+    }
+
+    /// True when `app` has a valid, strict signature that meets this running app's
+    /// designated requirement (same bundle id + same signing certificate).
+    /// Ad-hoc builds have a cdhash-only requirement, so they never accept updates.
+    static func signedLikeSelf(_ app: URL) -> Bool {
+        var me: SecCode?, meStatic: SecStaticCode?, req: SecRequirement?, new: SecStaticCode?
+        guard SecCodeCopySelf([], &me) == errSecSuccess, let me,
+              SecCodeCopyStaticCode(me, [], &meStatic) == errSecSuccess, let meStatic,
+              SecCodeCopyDesignatedRequirement(meStatic, [], &req) == errSecSuccess, let req,
+              SecStaticCodeCreateWithPath(app as CFURL, [], &new) == errSecSuccess, let new
+        else { return false }
+        let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode)
+        return SecStaticCodeCheckValidity(new, flags, req) == errSecSuccess
     }
 }

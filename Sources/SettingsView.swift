@@ -94,7 +94,7 @@ struct SettingsView: View {
             }
 
             Section("Clipboard history") {
-                Toggle("Remember the last 100 copied texts", isOn: $clipboardHistory)
+                Toggle("Remember the last 100 copied texts (until NotchAll quits)", isOn: $clipboardHistory)
                 HStack {
                     Text("Saved only on this Mac. Passwords from password managers are skipped.")
                         .font(.caption).foregroundStyle(.secondary)
