@@ -181,15 +181,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         calendar.onSoon = { [weak self] item, now in
-            guard let self else { return }
-            let color = item.color.map { Color(nsColor: $0) } ?? .cyan
+            guard let self else { return false }
+            let text: String
             if now {
-                self.vm.showPeek(PeekMessage(icon: item.joinURL != nil ? "video.fill" : "calendar",
-                                             text: "Starting now: \(item.title)", color: color), seconds: 8)
-            } else if let s = item.start {
-                self.vm.showPeek(PeekMessage(icon: item.joinURL != nil ? "video.fill" : "calendar",
-                                             text: "\(item.title) in \(Fmt.countdown(s.timeIntervalSinceNow))", color: color), seconds: 8)
+                text = "Starting now: \(item.title)"
+            } else {
+                text = "\(item.title) in \(Fmt.countdown(item.start?.timeIntervalSinceNow ?? 0))"
             }
+            return self.vm.showPeek(PeekMessage(icon: item.joinURL != nil ? "video.fill" : "calendar", text: text,
+                                                color: item.color.map { Color(nsColor: $0) } ?? .cyan,
+                                                joinURL: item.joinURL),
+                                    seconds: item.joinURL != nil ? 30 : 8)
         }
 
         updater.onAvailable = { [weak self] v in

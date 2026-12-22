@@ -8,7 +8,8 @@ final class CalendarService: ObservableObject {
     @Published private(set) var isConnected = false
     @Published private(set) var status: String?   // nil when all is well
 
-    var onSoon: ((AgendaItem, Bool) -> Void)?   // (item, isStartingNow)
+    /// (item, isStartingNow) → whether it was shown; if not, it is offered again.
+    var onSoon: ((AgendaItem, Bool) -> Bool)?
 
     private let auth = GoogleAuth()
     private var timers: [Timer] = []
@@ -161,12 +162,11 @@ final class CalendarService: ObservableObject {
             guard let start = item.start, !item.allDay else { continue }
             let until = start.timeIntervalSince(now)
             if lead > 0, until > 0, until <= lead, !alerted.contains(item.id + "-soon") {
-                alerted.insert(item.id + "-soon")
-                onSoon?(item, false)
+                if onSoon?(item, false) == true { alerted.insert(item.id + "-soon") }
             }
-            if until <= 0, until > -90, !alerted.contains(item.id + "-now") {
-                alerted.insert(item.id + "-now")
-                onSoon?(item, true)
+            // 5 minutes, so it survives a short open panel or waking from sleep.
+            if until <= 0, until > -300, !alerted.contains(item.id + "-now") {
+                if onSoon?(item, true) == true { alerted.insert(item.id + "-now") }
             }
         }
     }

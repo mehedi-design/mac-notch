@@ -45,6 +45,7 @@ struct PeekMessage: Equatable {
     var color: Color
     var level: Double? = nil     // shows a bar (volume / brightness)
     var notif: NotifItem? = nil  // shows a notification banner
+    var joinURL: URL? = nil      // shows a meeting banner with a Join button
 }
 
 enum NotchGeometry {
@@ -105,13 +106,18 @@ final class NotchViewModel: ObservableObject {
         if peek?.level != nil {
             return CGSize(width: max(notchSize.width + 2 * Self.wing, 340), height: notchSize.height + 30)
         }
+        if peek?.joinURL != nil {
+            return CGSize(width: max(notchSize.width + 2 * Self.wing, 420), height: notchSize.height + 44)
+        }
         return CGSize(width: max(notchSize.width + 2 * Self.wing, 380), height: notchSize.height + 34)
     }
 
     var openNow: (() -> Void)?
 
-    func showPeek(_ message: PeekMessage, seconds: Double = 3.5) {
-        guard state != .open else { return }
+    /// False when it wasn't shown: the panel is open, or a meeting's Join banner is up.
+    @discardableResult
+    func showPeek(_ message: PeekMessage, seconds: Double = 3.5) -> Bool {
+        guard state != .open, peek?.joinURL == nil else { return false }
         peekWork?.cancel()
         peek = message
         state = .peek
@@ -122,5 +128,12 @@ final class NotchViewModel: ObservableObject {
         }
         peekWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+        return true
+    }
+
+    func dismissPeek() {
+        peekWork?.cancel()
+        peek = nil
+        if state == .peek { state = .closed }
     }
 }

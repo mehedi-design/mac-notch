@@ -108,6 +108,24 @@ struct NotchRootView: View {
                         }
                         .padding(.horizontal, 22)
                         .frame(height: 26)
+                    } else if let url = peek.joinURL {
+                        HStack(spacing: 9) {
+                            Image(systemName: peek.icon).foregroundStyle(peek.color)
+                            Text(peek.text).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                            Spacer(minLength: 6)
+                            Button {
+                                NSWorkspace.shared.open(url)
+                                vm.dismissPeek()
+                            } label: {
+                                Label("Join", systemImage: "video.fill").font(.system(size: 11, weight: .semibold))
+                                    .padding(.horizontal, 9).padding(.vertical, 4)
+                                    .background(Color.green.opacity(0.85), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Join meeting")
+                        }
+                        .padding(.horizontal, 22)
+                        .frame(height: 36)
                     } else {
                         HStack(spacing: 8) {
                             Image(systemName: peek.icon).foregroundStyle(peek.color)

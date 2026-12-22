@@ -36,4 +36,16 @@ if case .failure(.denied)? = GoogleAuth.code(fromRequestLine: "GET /?state=s&err
 check(GoogleAuth.code(fromRequestLine: "GET /favicon.ico HTTP/1.1", state: "s") == nil, "unrelated")
 if case .signInAgain = GoogleAuth.tokenError(status: 400, body: Data(#"{"error":"invalid_grant"}"#.utf8)) {} else { check(false, "invalid_grant") }
 if case .server = GoogleAuth.tokenError(status: 503, body: Data()) {} else { check(false, "server error") }
+
+let vm = NotchViewModel()
+let join = PeekMessage(icon: "video.fill", text: "Standup", color: .green, joinURL: URL(string: "https://meet.google.com/a"))
+vm.state = .open
+check(!vm.showPeek(join), "not delivered while panel is open")
+vm.state = .closed
+check(vm.showPeek(join), "delivered when closed")
+check(!vm.showPeek(PeekMessage(icon: "speaker", text: "Volume", color: .white)), "volume does not replace join banner")
+check(!vm.showPeek(join), "next meeting waits for this banner")
+check(vm.peek == join, "join banner still up")
+vm.dismissPeek()
+check(vm.state == .closed && vm.peek == nil, "dismissed")
 print("OK")

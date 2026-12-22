@@ -73,6 +73,14 @@ final class NotchWindowController {
         let p = NSEvent.mouseLocation
         switch vm.state {
         case .closed, .peek:
+            // A Join banner takes clicks instead of opening the panel on hover.
+            let joining = vm.state == .peek && vm.peek?.joinURL != nil
+            let overBanner = joining && rect(width: vm.peekSize.width, height: vm.peekSize.height).contains(p)
+            if panel.ignoresMouseEvents == overBanner { panel.ignoresMouseEvents = !overBanner }
+            if joining {
+                hoverTicks = 0
+                return
+            }
             let hot = vm.peek?.notif != nil
                 ? rect(width: vm.peekSize.width, height: vm.peekSize.height).insetBy(dx: 0, dy: -6)
                 : rect(width: vm.notchSize.width + 2 * NotchViewModel.wing,
