@@ -113,6 +113,8 @@ final class GoogleAuth {
         }
     }
 
+    func expireAccessToken() { token = nil }
+
     private func finish(_ result: Result<String, Error>) {
         listener?.cancel()
         listener = nil

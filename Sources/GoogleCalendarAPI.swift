@@ -6,7 +6,6 @@ struct AgendaItem: Identifiable, Equatable {
     let start: Date?
     let end: Date?
     let allDay: Bool
-    var isReminder: Bool = false
     let color: NSColor?
     let location: String?
     let joinURL: URL?

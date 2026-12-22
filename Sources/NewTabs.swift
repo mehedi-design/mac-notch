@@ -132,26 +132,26 @@ struct ClipRow: View {
 
 struct CalendarTab: View {
     @EnvironmentObject var cal: CalendarService
+    @EnvironmentObject var vm: NotchViewModel
 
     var body: some View {
-        if !cal.hasAccess {
+        if !cal.isConnected {
             VStack(alignment: .leading, spacing: 8) {
-                Label("Meetings, events & reminders", systemImage: "calendar")
+                Label(cal.status ?? "Google Calendar meetings", systemImage: "calendar")
                     .font(.system(size: 13, weight: .semibold)).foregroundStyle(.cyan)
-                Text("See what's coming up today and tomorrow, join video calls in one click, and get a heads-up in the notch before things start.")
+                Text("Sign in with Google to see today's and tomorrow's meetings, join calls in one click and get a heads-up before they start.")
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
                     .fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    Button("Connect Calendar & Reminders") { cal.requestAccess() }
-                    if cal.denied {
-                        Button("Open Privacy Settings") { cal.openPrivacySettings() }
-                    }
-                }
-                .buttonStyle(.plain)
-                .font(.system(size: 11, weight: .semibold))
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(Color.cyan.opacity(0.25), in: Capsule())
+                Button("Set up in Settings") { vm.openSettings?() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Color.cyan.opacity(0.25), in: Capsule())
             }
+        } else if let status = cal.status, cal.items.isEmpty {
+            Label(status, systemImage: "exclamationmark.triangle")
+                .font(.system(size: 12, weight: .medium)).foregroundStyle(.orange)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if cal.items.isEmpty {
             VStack(spacing: 6) {
                 Image(systemName: "calendar.badge.checkmark").font(.system(size: 26)).foregroundStyle(.green)
@@ -159,9 +159,14 @@ struct CalendarTab: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ScrollView {
-                LazyVStack(spacing: 4) {
-                    ForEach(cal.items) { item in AgendaRow(item: item) }
+            VStack(spacing: 4) {
+                if let status = cal.status {
+                    Text(status).font(.system(size: 10)).foregroundStyle(.orange)
+                }
+                ScrollView {
+                    LazyVStack(spacing: 4) {
+                        ForEach(cal.items) { item in AgendaRow(item: item) }
+                    }
                 }
             }
         }
@@ -176,9 +181,6 @@ struct AgendaRow: View {
             RoundedRectangle(cornerRadius: 2)
                 .fill(item.color.map { Color(nsColor: $0) } ?? Color.cyan)
                 .frame(width: 3, height: 28)
-            if item.isReminder {
-                Image(systemName: "checklist").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
-            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Text(subtitle).font(.system(size: 10)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
@@ -208,7 +210,7 @@ struct AgendaRow: View {
         if let s = item.start {
             let day = Calendar.current.isDateInToday(s) ? "Today"
                 : Calendar.current.isDateInTomorrow(s) ? "Tomorrow"
-                : (s < Date() ? "Overdue" : Fmt.longDate(s))
+                : Fmt.longDate(s)
             if item.allDay {
                 parts.append(day + " · all day")
             } else if let e = item.end {
@@ -217,7 +219,6 @@ struct AgendaRow: View {
                 parts.append("\(day) · \(Fmt.time(s))")
             }
         }
-        if item.isReminder { parts.append("Reminder") }
         if let loc = item.location, item.joinURL == nil { parts.append(loc) }
         return parts.joined(separator: " · ")
     }

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Combine
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let vm = NotchViewModel()
     let music = MusicService()
@@ -182,9 +183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         calendar.onSoon = { [weak self] item, now in
             guard let self else { return }
             let color = item.color.map { Color(nsColor: $0) } ?? .cyan
-            if item.isReminder {
-                self.vm.showPeek(PeekMessage(icon: "checklist", text: "Reminder: \(item.title)", color: color), seconds: 8)
-            } else if now {
+            if now {
                 self.vm.showPeek(PeekMessage(icon: item.joinURL != nil ? "video.fill" : "calendar",
                                              text: "Starting now: \(item.title)", color: color), seconds: 8)
             } else if let s = item.start {
@@ -232,7 +231,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         aboutWindow?.makeKeyAndOrderFront(nil)
     }
 
+    /// NotchAll has no menu bar, so ⌘X/C/V/A need a hidden Edit menu to work in Settings.
+    private func installEditMenu() {
+        guard NSApp.mainMenu == nil else { return }
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let item = NSMenuItem()
+        item.submenu = edit
+        let main = NSMenu()
+        main.addItem(item)
+        NSApp.mainMenu = main
+    }
+
     func showSettings() {
+        installEditMenu()
         if settingsWindow == nil {
             let view = SettingsView(model: settingsModel)
                 .environmentObject(prayer)

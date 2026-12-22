@@ -23,14 +23,6 @@
 	<string>NotchAll shows the current song from Spotify or Apple Music and lets you play, pause and skip.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
 	<string>NotchAll shows a progress bar for browser downloads in your Downloads folder.</string>
-	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>NotchAll shows your upcoming meetings and events in the notch and gives you a heads-up before they start.</string>
-	<key>NSCalendarsUsageDescription</key>
-	<string>NotchAll shows your upcoming meetings and events in the notch and gives you a heads-up before they start.</string>
-	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>NotchAll shows reminders that are due today and tomorrow in the notch.</string>
-	<key>NSRemindersUsageDescription</key>
-	<string>NotchAll shows reminders that are due today and tomorrow in the notch.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>NotchAll puts new screenshots from your Desktop on the Shelf so you can drag them anywhere.</string>
 	<key>NSDocumentsFolderUsageDescription</key>

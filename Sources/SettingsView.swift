@@ -32,6 +32,8 @@ struct SettingsView: View {
     @AppStorage("clipboardHistory") private var clipboardHistory = true
     @AppStorage("privacyAlerts") private var privacyAlerts = true
     @AppStorage("calendarLead") private var calendarLead = 5
+    @State private var googleClientID = ""
+    @State private var googleSecret = ""
     @AppStorage("notchHUD") private var notchHUD = true
     @AppStorage("netSpeedWing") private var netSpeedWing = true
     @AppStorage("alwaysWings") private var alwaysWings = false
@@ -103,8 +105,8 @@ struct SettingsView: View {
                 }
             }
 
-            Section("Calendar & reminders") {
-                if calendar.hasAccess {
+            Section("Google Calendar") {
+                if calendar.isConnected {
                     Picker("Heads-up before events", selection: $calendarLead) {
                         Text("Off").tag(0)
                         Text("1 minute").tag(1)
@@ -112,15 +114,26 @@ struct SettingsView: View {
                         Text("10 minutes").tag(10)
                         Text("15 minutes").tag(15)
                     }
-                } else {
                     HStack {
-                        Text("Not connected").foregroundStyle(.secondary)
+                        Text(calendar.status ?? "Signed in").foregroundStyle(.secondary)
                         Spacer()
-                        Button("Connect") { calendar.requestAccess() }
-                        if calendar.denied { Button("Privacy Settings") { calendar.openPrivacySettings() } }
+                        Button("Sign out") { calendar.signOut() }
+                    }
+                } else {
+                    TextField("Client ID", text: $googleClientID)
+                    SecureField("Client secret", text: $googleSecret)
+                    HStack {
+                        Text(calendar.status ?? "From your Google Cloud “Desktop app” OAuth client")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Sign in with Google") {
+                            calendar.signIn(clientID: googleClientID, clientSecret: googleSecret)
+                        }
+                        .disabled(googleClientID.isEmpty || googleSecret.isEmpty)
                     }
                 }
             }
+            .onAppear { (googleClientID, googleSecret) = calendar.savedClient }
 
             Section("Notifications") {
                 Toggle("Show notifications from other apps in the notch", isOn: $notchNotifications)
