@@ -111,10 +111,17 @@ open -g "notchall://progress?id=export&done=1"                            # fini
 - The last 100 texts you copied, searchable; click one to copy it again
 - Stored only on your Mac; passwords from password managers are skipped
 
-### 📅 Meetings, events & reminders
-- What's coming up today and tomorrow from all your calendars (iCloud, Google, Outlook…) and Reminders
-- **Join** button for Zoom, Google Meet, Teams, Webex links
-- A heads-up in the notch a few minutes before each event, and when reminders are due
+### 📅 Google Calendar meetings
+- What's coming up today and tomorrow from the calendars ticked in your Google Calendar (read-only)
+- A heads-up in the notch before each meeting and when it starts, with a **Join** button for Zoom, Google Meet, Teams, Webex links
+
+One-time setup, with your own Google Cloud OAuth client:
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project and enable the **Google Calendar API**.
+2. Configure the OAuth consent screen, then set its publishing status to **In production** (in "Testing", Google signs you out every 7 days).
+3. Create an **OAuth client ID** of type **Desktop app**.
+4. In NotchAll Settings › Google Calendar, paste the client ID and secret and click **Sign in with Google**. Google warns that the app is unverified; that is expected for your own client.
+
+The client ID, secret and sign-in token are kept in your Mac's Keychain.
 
 ### 🫥 Icons hidden behind the notch
 - A full menu bar hides some icons behind the notch. NotchAll lists them so you can click them again
@@ -158,7 +165,6 @@ On first launch macOS will ask for:
 - **Automation for Spotify / Music**: only if the now-playing adapter isn't available
 - **Downloads folder**: to show download progress
 - **Desktop folder**: to put new screenshots on the Shelf
-- **Calendars & Reminders** (only when you click Connect): for upcoming events
 - **Accessibility** (only if you use it): to show menu bar icons hidden behind the notch.
 - **Full Disk Access** (only if you want notifications in the notch): to read the Mac's notification list, on your Mac only.
   Because NotchAll isn't signed with a paid Apple certificate, macOS may ask again after an update: turn NotchAll off and on in Accessibility settings.
@@ -185,7 +191,7 @@ GitHub Actions builds a universal app and publishes the release. Everyone's Notc
 
 - macOS 15.4+ hides "now playing" from third-party apps. NotchAll uses the open-source [MediaRemote Adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3-Clause), which reads it through the system's own `/usr/bin/perl`. If a future macOS breaks this, NotchAll falls back to Spotify and Apple Music only.
 - Prayer times are calculated on your Mac, no internet needed. Local mosque timetables can differ by a few minutes.
-- Nothing is collected or sent anywhere. The only network requests are the update check (GitHub) and, in the Spotify fallback mode, album art from Spotify.
+- Nothing is collected or sent anywhere. The only network requests are the update check (GitHub), Google (sign-in and reading your calendar, only if you sign in) and, in the Spotify fallback mode, album art from Spotify.
 
 ## About the author
 
