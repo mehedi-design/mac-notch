@@ -191,7 +191,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return self.vm.showPeek(PeekMessage(icon: item.joinURL != nil ? "video.fill" : "calendar", text: text,
                                                 color: item.color.map { Color(nsColor: $0) } ?? .cyan,
                                                 joinURL: item.joinURL),
-                                    seconds: item.joinURL != nil ? 30 : 8)
+                                    seconds: item.joinURL != nil ? 30 : 8, keepIfBlocked: false)
         }
 
         updater.onAvailable = { [weak self] v in

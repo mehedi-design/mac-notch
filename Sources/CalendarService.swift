@@ -16,6 +16,7 @@ final class CalendarService: ObservableObject {
     private var alerted = Set<String>()
     private var cache: [String: [AgendaItem]] = [:]   // calendar ID → last events that loaded
     private var order: [String] = []                  // ticked calendars, in Google's order
+    private var declined = Set<String>()              // declined by you, hidden on every calendar
     private var refreshing = false
     private var session = 0                           // bumped on sign in / out, so old replies are ignored
 
@@ -28,7 +29,6 @@ final class CalendarService: ObservableObject {
     var leadMinutes: Int { UserDefaults.standard.object(forKey: "calendarLead") as? Int ?? 5 }
 
     init() {
-        isConnected = auth.isSignedIn
         timers = [
             Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.refresh() }
@@ -41,7 +41,14 @@ final class CalendarService: ObservableObject {
                                                           object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
-        refresh()
+        Task {
+            // Off the main thread: after an update macOS may ask before handing over the Keychain item.
+            await auth.restore()
+            guard session == 0 else { return }   // signed in or out meanwhile
+            isConnected = auth.isSignedIn
+            status = auth.keychainProblem
+            refresh()
+        }
     }
 
     func signIn(clientID: String, clientSecret: String) {
@@ -53,7 +60,7 @@ final class CalendarService: ObservableObject {
                 try await auth.signIn(clientID: clientID.trimmingCharacters(in: .whitespacesAndNewlines),
                                       clientSecret: clientSecret.trimmingCharacters(in: .whitespacesAndNewlines))
                 guard mine == session else { return }
-                status = nil
+                status = auth.keychainProblem
                 isConnected = true
                 refresh()
             } catch {
@@ -80,6 +87,7 @@ final class CalendarService: ObservableObject {
         refreshing = false
         cache = [:]
         order = []
+        declined = []
         items = []
     }
 
@@ -115,24 +123,27 @@ final class CalendarService: ObservableObject {
         var problem: String?
         do {
             let url = URL(string: "\(GoogleCalendarAPI.base)/users/me/calendarList?maxResults=250")!
-            let list = try JSONDecoder().decode(CalendarList.self, from: try await get(url)).items
-                .filter { $0.selected == true }
+            let list = GoogleCalendarAPI.ticked(try JSONDecoder().decode(CalendarList.self, from: try await get(url)).items)
+            var freshDeclined = Set<String>()
             var fresh: [String: [AgendaItem]] = [:]
             for c in list {
                 do {
                     let data = try await get(GoogleCalendarAPI.eventsURL(calendarID: c.id, from: from, to: to))
                     fresh[c.id] = try GoogleCalendarAPI.parseEvents(data, color: c.backgroundColor.flatMap(Self.color),
                                                                     now: Date())
+                    if c.primary == true { freshDeclined = try GoogleCalendarAPI.declinedIDs(data) }
                 } catch GoogleAuthError.signInAgain {
                     throw GoogleAuthError.signInAgain
                 } catch {
                     fresh[c.id] = cache[c.id]   // keep what we had
+                    if c.primary == true { freshDeclined = declined }
                     problem = (error as? APIError)?.message ?? "Can't reach Google Calendar"
                 }
             }
             guard mine == session else { return }
             order = list.map(\.id)
             cache = fresh
+            declined = freshDeclined
         } catch GoogleAuthError.signInAgain {
             guard mine == session else { return }
             reset()
@@ -143,14 +154,14 @@ final class CalendarService: ObservableObject {
             problem = (error as? APIError)?.message ?? "Can't reach Google Calendar"
         }
         guard mine == session else { return }
-        status = problem
+        status = problem ?? auth.keychainProblem
         publish()
     }
 
     private func publish() {
         let now = Date()
         let lists = order.map { (cache[$0] ?? []).filter { ($0.end ?? $0.start ?? now) > now } }
-        let top = GoogleCalendarAPI.merge(lists)
+        let top = GoogleCalendarAPI.merge(lists, hiding: declined)
         if top != items { items = top }
         checkAlerts()
     }

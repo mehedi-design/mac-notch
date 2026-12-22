@@ -20,12 +20,18 @@ enum GoogleAuthError: Error {
 final class GoogleAuth {
     private(set) var credentials: GoogleCredentials?
     var isSignedIn: Bool { credentials?.refreshToken != nil }
+    private(set) var keychainProblem: String?
 
     private var token: (value: String, expires: Date)?
     private var listener: NWListener?
     private var pending: CheckedContinuation<String, Error>?
 
-    init() { credentials = Self.load() }
+    func restore() async {
+        let (status, saved) = await Task.detached { Self.load() }.value
+        guard credentials == nil else { return }   // a sign-in got there first
+        credentials = saved
+        keychainProblem = Self.keychainMessage(status)
+    }
 
     // MARK: Sign in / out
 
@@ -197,15 +203,23 @@ final class GoogleAuth {
 
     // MARK: Keychain
 
-    private static let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                               kSecAttrService as String: "com.nirobislam.notchall.google"]
+    nonisolated private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "com.nirobislam.notchall.google"]
+    }
 
-    private static func load() -> GoogleCredentials? {
+    nonisolated static func keychainMessage(_ status: OSStatus) -> String? {
+        if status == errSecSuccess || status == errSecItemNotFound { return nil }
+        return "Keychain access failed. Restart NotchAll and choose Always Allow (error \(status))"
+    }
+
+    nonisolated private static func load() -> (OSStatus, GoogleCredentials?) {
         var q = query
         q[kSecReturnData as String] = true
         var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
-        return try? JSONDecoder().decode(GoogleCredentials.self, from: data)
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        let saved = (out as? Data).flatMap { try? JSONDecoder().decode(GoogleCredentials.self, from: $0) }
+        return (status, saved)
     }
 
     private func save() {
@@ -213,6 +227,6 @@ final class GoogleAuth {
         SecItemDelete(Self.query as CFDictionary)
         var q = Self.query
         q[kSecValueData as String] = data
-        SecItemAdd(q as CFDictionary, nil)
+        keychainProblem = Self.keychainMessage(SecItemAdd(q as CFDictionary, nil))
     }
 }

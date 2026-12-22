@@ -121,7 +121,7 @@ One-time setup, with your own Google Cloud OAuth client:
 3. Create an **OAuth client ID** of type **Desktop app**.
 4. In NotchAll Settings › Google Calendar, paste the client ID and secret and click **Sign in with Google**. Google warns that the app is unverified; that is expected for your own client.
 
-The client ID, secret and sign-in token are kept in your Mac's Keychain.
+The client ID, secret and sign-in token are kept in your Mac's Keychain. After an update macOS may ask for access to that item: choose **Always Allow**.
 
 ### 🫥 Icons hidden behind the notch
 - A full menu bar hides some icons behind the notch. NotchAll lists them so you can click them again

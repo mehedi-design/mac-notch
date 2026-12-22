@@ -15,6 +15,7 @@ struct GoogleCalendarRef: Decodable {
     let id: String
     let selected: Bool?
     let backgroundColor: String?
+    let primary: Bool?
 }
 
 /// Request URLs and response parsing for Google Calendar. No networking here,
@@ -51,37 +52,59 @@ enum GoogleCalendarAPI {
         return c.url!
     }
 
-    static func parseEvents(_ data: Data, color: NSColor?, now: Date) throws -> [AgendaItem] {
-        let iso = ISO8601DateFormatter()
+    /// Ticked calendars, your own first so its copy of a shared meeting wins.
+    static func ticked(_ calendars: [GoogleCalendarRef]) -> [GoogleCalendarRef] {
+        let on = calendars.filter { $0.selected == true }
+        return on.filter { $0.primary == true } + on.filter { $0.primary != true }
+    }
+
+    /// Meetings declined on this calendar. Google's `self` means "this calendar's copy",
+    /// so only the result for your primary calendar says what *you* declined.
+    static func declinedIDs(_ data: Data) throws -> Set<String> {
+        Set(try events(data).filter(isDeclined).compactMap { e in date(e.start).map { itemID(e, $0) } })
+    }
+
+    private static func events(_ data: Data) throws -> [Event] {
+        try JSONDecoder().decode(Events.self, from: data).items ?? []
+    }
+
+    private static func isDeclined(_ e: Event) -> Bool {
+        e.attendees?.contains { $0.`self` == true && $0.responseStatus == "declined" } == true
+    }
+
+    private static func itemID(_ e: Event, _ start: Date) -> String {
+        "\(e.iCalUID ?? e.id)-\(start.timeIntervalSince1970)"
+    }
+
+    private static func date(_ t: Event.Time?) -> Date? {
+        if let s = t?.dateTime { return ISO8601DateFormatter().date(from: s) }
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")
         day.calendar = Calendar(identifier: .gregorian)
         day.dateFormat = "yyyy-MM-dd"   // local time zone: an all-day event starts at local midnight
-        func date(_ t: Event.Time?) -> Date? {
-            if let s = t?.dateTime { return iso.date(from: s) }
-            return t?.date.flatMap { day.date(from: $0) }
-        }
+        return t?.date.flatMap { day.date(from: $0) }
+    }
 
-        return try JSONDecoder().decode(Events.self, from: data).items?.compactMap { e -> AgendaItem? in
-            guard e.status != "cancelled", e.eventType != "workingLocation",
-                  e.attendees?.contains(where: { $0.`self` == true && $0.responseStatus == "declined" }) != true,
+    static func parseEvents(_ data: Data, color: NSColor?, now: Date) throws -> [AgendaItem] {
+        return try events(data).compactMap { e -> AgendaItem? in
+            guard e.status != "cancelled", e.eventType != "workingLocation", !isDeclined(e),
                   let start = date(e.start) else { return nil }
             let end = date(e.end)
             guard (end ?? start) > now else { return nil }
             let video = e.conferenceData?.entryPoints?.filter { $0.entryPointType == "video" }.compactMap(\.uri) ?? []
             let text = [e.location, e.description].compactMap { $0 }.joined(separator: "\n")
                 .replacingOccurrences(of: "&amp;", with: "&")
-            return AgendaItem(id: "\(e.iCalUID ?? e.id)-\(start.timeIntervalSince1970)",
+            return AgendaItem(id: itemID(e, start),
                               title: e.summary ?? "Untitled event",
                               start: start, end: end, allDay: e.start?.dateTime == nil, color: color,
                               location: e.location?.isEmpty == false ? e.location : nil,
                               joinURL: joinURL(links: [e.hangoutLink].compactMap { $0 } + video, text: text))
-        } ?? []
+        }
     }
 
     /// One list, each meeting once: by day, all-day first, then by start time.
-    static func merge(_ lists: [[AgendaItem]]) -> [AgendaItem] {
-        var seen = Set<String>()
+    static func merge(_ lists: [[AgendaItem]], hiding: Set<String> = []) -> [AgendaItem] {
+        var seen = hiding
         let all = lists.flatMap { $0 }.filter { seen.insert($0.id).inserted }.sorted { a, b in
             let da = a.start ?? .distantFuture, db = b.start ?? .distantFuture
             if Calendar.current.isDate(da, inSameDayAs: db), a.allDay != b.allDay { return a.allDay }

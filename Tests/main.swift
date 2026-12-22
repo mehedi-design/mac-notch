@@ -1,3 +1,4 @@
+import Security
 import Foundation
 
 func check(_ ok: Bool, _ name: String) { if !ok { print("FAIL: \(name)"); exit(1) } }
@@ -43,9 +44,36 @@ vm.state = .open
 check(!vm.showPeek(join), "not delivered while panel is open")
 vm.state = .closed
 check(vm.showPeek(join), "delivered when closed")
-check(!vm.showPeek(PeekMessage(icon: "speaker", text: "Volume", color: .white)), "volume does not replace join banner")
-check(!vm.showPeek(join), "next meeting waits for this banner")
+check(!vm.showPeek(PeekMessage(icon: "speaker", text: "Volume", color: .white, level: 0.5)), "volume does not replace join banner")
+check(!vm.showPeek(join, keepIfBlocked: false), "next meeting waits for this banner")
 check(vm.peek == join, "join banner still up")
 vm.dismissPeek()
 check(vm.state == .closed && vm.peek == nil, "dismissed")
+
+// Review I1: your own copy wins, and a meeting you declined stays hidden even if a colleague's calendar has it.
+let refs = GoogleCalendarAPI.ticked([GoogleCalendarRef(id: "colleague", selected: true, backgroundColor: nil, primary: nil),
+                                     GoogleCalendarRef(id: "hidden", selected: nil, backgroundColor: nil, primary: nil),
+                                     GoogleCalendarRef(id: "me", selected: true, backgroundColor: nil, primary: true)])
+check(refs.map(\.id) == ["me", "colleague"], "primary calendar first")
+let mine = Data("{\"items\":[\(ev("k", #","attendees":[{"self":true,"responseStatus":"declined"}]"#))]}".utf8)
+let declined = try! GoogleCalendarAPI.declinedIDs(mine)
+check(GoogleCalendarAPI.merge([parse([ev("k", "")])], hiding: declined).isEmpty, "declined hidden on every calendar")
+
+// Review I2: a refused Keychain read is not the same as "never signed in".
+check(GoogleAuth.keychainMessage(errSecSuccess) == nil && GoogleAuth.keychainMessage(errSecItemNotFound) == nil, "keychain fine")
+check(GoogleAuth.keychainMessage(errSecUserCanceled) != nil, "keychain refused")
+
+// Review I3: peeks blocked by a Join banner show afterwards instead of vanishing.
+let held = NotchViewModel()
+held.showPeek(join)
+held.showPeek(PeekMessage(icon: "speaker", text: "Volume", color: .white, level: 0.5))
+held.showPeek(PeekMessage(icon: "battery.25", text: "Battery low", color: .red))
+held.showPeek(PeekMessage(icon: "calendar", text: "Retried by calendar", color: .cyan), keepIfBlocked: false)
+held.showPeek(PeekMessage(icon: "moon", text: "Prayer", color: .mint))
+held.dismissPeek()
+check(held.peek?.text == "Battery low", "held peek shown after banner")
+held.dismissPeek()
+check(held.peek?.text == "Prayer", "next held peek, volume and calendar not held")
+held.dismissPeek()
+check(held.peek == nil && held.state == .closed, "nothing left")
 print("OK")

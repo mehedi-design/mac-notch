@@ -77,6 +77,8 @@ final class NotchWindowController {
             let joining = vm.state == .peek && vm.peek?.joinURL != nil
             let overBanner = joining && rect(width: vm.peekSize.width, height: vm.peekSize.height).contains(p)
             if panel.ignoresMouseEvents == overBanner { panel.ignoresMouseEvents = !overBanner }
+            // A click beside "Join" makes the panel key; give the keyboard back once the pointer leaves.
+            if panel.isKeyWindow, !overBanner, NSEvent.pressedMouseButtons == 0 { handBackKeyboard() }
             if joining {
                 hoverTicks = 0
                 return
@@ -117,11 +119,13 @@ final class NotchWindowController {
         vm.state = .closed
         vm.dropTargeted = false
         panel.ignoresMouseEvents = true
-        if panel.isKeyWindow {
-            // Hand the keyboard back to the app the user was in.
-            panel.makeFirstResponder(nil)
-            panel.orderOut(nil)
-            panel.orderFrontRegardless()
-        }
+        if panel.isKeyWindow { handBackKeyboard() }
+    }
+
+    /// Hand the keyboard back to the app the user was in.
+    private func handBackKeyboard() {
+        panel.makeFirstResponder(nil)
+        panel.orderOut(nil)
+        panel.orderFrontRegardless()
     }
 }
