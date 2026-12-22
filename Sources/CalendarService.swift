@@ -1,18 +1,6 @@
 import AppKit
 import EventKit
 
-struct AgendaItem: Identifiable, Equatable {
-    let id: String
-    let title: String
-    let start: Date?
-    let end: Date?
-    let allDay: Bool
-    let isReminder: Bool
-    let color: NSColor?
-    let location: String?
-    let joinURL: URL?
-}
-
 /// Upcoming calendar events (meetings, birthdays, anything) and reminders
 /// for today and tomorrow, with a heads-up in the notch before they start.
 final class CalendarService: ObservableObject {
@@ -86,7 +74,7 @@ final class CalendarService: ObservableObject {
                     AgendaItem(id: "e-" + (ev.calendarItemIdentifier) + "-\(ev.startDate.timeIntervalSince1970)",
                                title: ev.title ?? "Untitled event",
                                start: ev.startDate, end: ev.endDate, allDay: ev.isAllDay,
-                               isReminder: false, color: ev.calendar?.color,
+                               color: ev.calendar?.color,
                                location: ev.location?.isEmpty == false ? ev.location : nil,
                                joinURL: Self.findJoinURL(ev))
                 }
@@ -144,22 +132,8 @@ final class CalendarService: ObservableObject {
         }
     }
 
-    /// Finds a Zoom / Meet / Teams / Webex… link in the event.
     static func findJoinURL(_ ev: EKEvent) -> URL? {
-        let hosts = ["zoom.us", "meet.google.com", "teams.microsoft.com", "teams.live.com",
-                     "webex.com", "whereby.com", "meet.jit.si", "gotomeeting.com", "facetime.apple.com"]
-        func match(_ u: URL) -> Bool {
-            guard let scheme = u.scheme?.lowercased(), scheme == "https" || scheme == "http",
-                  let host = u.host?.lowercased() else { return false }
-            return hosts.contains { host == $0 || host.hasSuffix("." + $0) }
-        }
-        if let u = ev.url, match(u) { return u }
-        let text = [ev.location, ev.notes].compactMap { $0 }.joined(separator: "\n")
-        guard !text.isEmpty,
-              let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
-        for m in detector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-            if let u = m.url, match(u) { return u }
-        }
-        return nil
+        GoogleCalendarAPI.joinURL(links: [ev.url?.absoluteString].compactMap { $0 },
+                                  text: [ev.location, ev.notes].compactMap { $0 }.joined(separator: "\n"))
     }
 }
