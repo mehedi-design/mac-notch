@@ -6,7 +6,7 @@
 
 <p align="center">
   A free app that turns your <b>MacBook notch</b> into a useful little control center.<br>
-  Music from any app, meetings, clipboard history, screenshots, hidden menu bar icons, prayer times, CPU & RAM and more, all in the notch.<br>
+  Google Calendar meetings, clipboard history, screenshots, hidden menu bar icons, prayer times, CPU & RAM and more, all in the notch.<br>
   <a href="https://www.nirobislam.com/notchall"><b>Website</b></a> · <a href="https://github.com/mehedi-design/mac-notch/releases/latest/download/NotchAll.zip"><b>Download</b></a> · <a href="https://www.nirobislam.com/bn/notchall">বাংলা</a>
 </p>
 
@@ -24,18 +24,10 @@
 
 ---
 
-![NotchAll beside the notch: music, keep awake, camera and mic dots, meeting and prayer alerts](https://www.nirobislam.com/notchall/states.webp)
-
-Most notch apps only show music. NotchAll keeps the music and adds the things you check all day.
+NotchAll puts the things you check all day in the notch.
 Move your mouse to the notch and it opens. Move away and it tucks back in.
 
 ## ✨ Features
-
-### 🎵 Music & videos from any app
-- Song, artist and artwork from **any app**: Spotify, Apple Music, YouTube in Chrome / Safari / Arc, VLC, podcasts…
-- Several apps playing at once? Each one gets its own slide: swipe on the trackpad or use the arrows to switch, and control each one
-- Play / pause, next, previous, and a progress bar
-- While a song plays, small album art and a live equalizer sit beside the notch
 
 ### 🔔 Notifications in the notch
 - New notifications from your apps (Messages, WhatsApp, Slack, Mail, Calendar…) drop out of the notch as a clean banner with the app's icon, title and a two-line message; several in a row show one after another, and a banner slides up inside the panel when it's already open
@@ -162,7 +154,7 @@ The one-line Terminal install above doesn't show this message at all. You only d
 
 On first launch macOS will ask for:
 - **Location**: for accurate prayer times (optional, you can type a city instead)
-- **Automation for Spotify / Music**: only if the now-playing adapter isn't available
+- **Automation for Notes**: only if you save your quick note to Apple Notes
 - **Downloads folder**: to show download progress
 - **Desktop folder**: to put new screenshots on the Shelf
 - **Accessibility** (only if you use it): to show menu bar icons hidden behind the notch.
@@ -180,7 +172,7 @@ cd mac-notch
 ./scripts/build.sh --install  # builds and installs to /Applications
 ```
 
-Needs Xcode or the Command Line Tools (`xcode-select --install`), plus `cmake` (`brew install cmake`) for music from any app.
+Needs Xcode or the Command Line Tools (`xcode-select --install`).
 
 ## 🚀 Releasing
 
@@ -189,9 +181,8 @@ GitHub Actions builds a universal app and publishes the release. Everyone's Notc
 
 ## Notes
 
-- macOS 15.4+ hides "now playing" from third-party apps. NotchAll uses the open-source [MediaRemote Adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3-Clause), which reads it through the system's own `/usr/bin/perl`. If a future macOS breaks this, NotchAll falls back to Spotify and Apple Music only.
 - Prayer times are calculated on your Mac, no internet needed. Local mosque timetables can differ by a few minutes.
-- Nothing is collected or sent anywhere. The only network requests are the update check (GitHub), Google (sign-in and reading your calendar, only if you sign in) and, in the Spotify fallback mode, album art from Spotify.
+- Nothing is collected or sent anywhere. The only network requests are the update check (GitHub), Google (sign-in and reading your calendar, only if you sign in).
 
 ## About the author
 

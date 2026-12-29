@@ -20,7 +20,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>NotchAll uses your location to calculate accurate prayer times for where you are.</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>NotchAll shows the current song from Spotify or Apple Music and lets you play, pause and skip.</string>
+	<string>NotchAll saves your quick note to the Apple Notes app.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
 	<string>NotchAll shows a progress bar for browser downloads in your Downloads folder.</string>
 	<key>NSDesktopFolderUsageDescription</key>

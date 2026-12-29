@@ -5,7 +5,6 @@ import Combine
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let vm = NotchViewModel()
-    let music = MusicService()
     let location = LocationService()
     lazy var prayer = PrayerService(location: location)
     let stats = SystemStats()
@@ -64,7 +63,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let root = NotchRootView(vm: vm)
             .environmentObject(vm)
-            .environmentObject(music)
             .environmentObject(prayer)
             .environmentObject(location)
             .environmentObject(stats)
@@ -143,15 +141,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         progress.onFinish = { [weak self] title in
             self?.vm.showPeek(PeekMessage(icon: "checkmark.circle.fill", text: "Done: \(title)", color: .green))
         }
-
-        vm.$state
-            .removeDuplicates()
-            .sink { [weak self] st in
-                guard let self else { return }
-                self.music.panelOpen = (st == .open)
-                if st == .open { self.music.refreshSessions() }
-            }
-            .store(in: &bag)
 
         progress.$items
             .map { CGFloat(min($0.count, 2)) * 26 }

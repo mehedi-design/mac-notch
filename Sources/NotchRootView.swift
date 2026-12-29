@@ -28,7 +28,6 @@ struct NotchShape: Shape {
 
 struct NotchRootView: View {
     @ObservedObject var vm: NotchViewModel
-    @EnvironmentObject var music: MusicService
     @EnvironmentObject var progress: ProgressCenter
     @EnvironmentObject var prayer: PrayerService
     @EnvironmentObject var shelf: ShelfStore
@@ -40,7 +39,7 @@ struct NotchRootView: View {
     @AppStorage("netSpeedWing") private var netSpeedWing = true
 
     private var wingsVisible: Bool {
-        (music.track?.playing ?? false) || !progress.items.isEmpty || alwaysWings || netSpeedWing
+        !progress.items.isEmpty || alwaysWings || netSpeedWing
             || privacy.cameraOn || privacy.micOn || keepAwake.isOn || timer.active
     }
 
@@ -170,7 +169,6 @@ struct ClosedWings: View {
     @EnvironmentObject var net: NetSpeedMonitor
     let notchWidth: CGFloat
     let height: CGFloat
-    @EnvironmentObject var music: MusicService
     @EnvironmentObject var progress: ProgressCenter
     @EnvironmentObject var prayer: PrayerService
 
@@ -189,8 +187,6 @@ struct ClosedWings: View {
         } else if timer.active {
             Image(systemName: timer.isPomodoro ? "brain.head.profile" : "timer")
                 .font(.system(size: 11)).foregroundStyle(timer.mode == .focus ? Color.red : Color.orange)
-        } else if let t = music.track, t.playing {
-            ArtworkView(image: music.artwork ?? music.appIcon, size: 20, radius: 5)
         } else if keepAwake.isOn {
             Image(systemName: "cup.and.saucer.fill").font(.system(size: 11)).foregroundStyle(.yellow)
         } else if showPrayer {
@@ -222,8 +218,6 @@ struct ClosedWings: View {
             } else {
                 ProgressView().controlSize(.mini).tint(.green)
             }
-        } else if let t = music.track, t.playing {
-            Equalizer()
         } else if netSpeedWing {
             VStack(alignment: .trailing, spacing: -1) {
                 Text("↑" + NetSpeedMonitor.format(net.up, short: true))
@@ -237,41 +231,5 @@ struct ClosedWings: View {
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.mint)
         }
-    }
-}
-
-struct Equalizer: View {
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 0.12)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .center, spacing: 2) {
-                ForEach(0..<4, id: \.self) { i in
-                    let h = 4 + 9 * abs(sin(t * (3.1 + Double(i) * 0.9) + Double(i)))
-                    Capsule().fill(Color.green).frame(width: 2.5, height: h)
-                }
-            }
-        }
-        .frame(height: 14)
-    }
-}
-
-struct ArtworkView: View {
-    let image: NSImage?
-    let size: CGFloat
-    let radius: CGFloat
-
-    var body: some View {
-        Group {
-            if let image {
-                Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
-            } else {
-                ZStack {
-                    LinearGradient(colors: [.purple, .pink], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    Image(systemName: "music.note").font(.system(size: size * 0.45, weight: .bold))
-                }
-            }
-        }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
