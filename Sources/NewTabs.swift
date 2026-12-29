@@ -175,6 +175,7 @@ struct CalendarTab: View {
 
 struct AgendaRow: View {
     let item: AgendaItem
+    var now = Date()   // pass the time to keep the countdown ticking
 
     var body: some View {
         HStack(spacing: 9) {
@@ -225,9 +226,9 @@ struct AgendaRow: View {
 
     private var countdown: String? {
         guard let s = item.start, !item.allDay else { return nil }
-        let until = s.timeIntervalSinceNow
+        let until = s.timeIntervalSince(now)
         if until <= 0 {
-            if let e = item.end, e > Date() { return "now" }
+            if let e = item.end, e > now { return "now" }
             return nil
         }
         if until > 12 * 3600 { return nil }

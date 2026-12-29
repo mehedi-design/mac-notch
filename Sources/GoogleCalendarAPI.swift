@@ -113,6 +113,12 @@ enum GoogleCalendarAPI {
         return Array(all.prefix(25))
     }
 
+    static func headline(_ items: [AgendaItem], now: Date) -> String {
+        let next = items.filter { !$0.allDay }.compactMap(\.start).filter { $0 > now }.min()
+        guard let next else { return "No more meetings today or tomorrow" }
+        return "Your next meeting is in \(Fmt.countdown(next.timeIntervalSince(now)))"
+    }
+
     /// Finds a Zoom / Meet / Teams / Webex… link.
     static func joinURL(links: [String], text: String) -> URL? {
         let hosts = ["zoom.us", "meet.google.com", "teams.microsoft.com", "teams.live.com",
