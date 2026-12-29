@@ -1,128 +1,167 @@
 import AppKit
-import EventKit
 
-struct AgendaItem: Identifiable, Equatable {
-    let id: String
-    let title: String
-    let start: Date?
-    let end: Date?
-    let allDay: Bool
-    let isReminder: Bool
-    let color: NSColor?
-    let location: String?
-    let joinURL: URL?
-}
-
-/// Upcoming calendar events (meetings, birthdays, anything) and reminders
-/// for today and tomorrow, with a heads-up in the notch before they start.
+/// Today's and tomorrow's meetings from Google Calendar, with a heads-up
+/// in the notch before they start.
+@MainActor
 final class CalendarService: ObservableObject {
     @Published var items: [AgendaItem] = []
-    @Published var eventsAccess = false
-    @Published var remindersAccess = false
-    @Published var denied = false
+    @Published private(set) var isConnected = false
+    @Published private(set) var status: String?   // nil when all is well
 
-    var onSoon: ((AgendaItem, Bool) -> Void)?   // (item, isStartingNow)
+    /// (item, isStartingNow) → whether it was shown; if not, it is offered again.
+    var onSoon: ((AgendaItem, Bool) -> Bool)?
 
-    private let store = EKEventStore()
-    private var timer: Timer?
+    private let auth = GoogleAuth()
+    private var timers: [Timer] = []
     private var alerted = Set<String>()
-    private var reminderItems: [AgendaItem] = []
-    private var eventItems: [AgendaItem] = []
+    private var cache: [String: [AgendaItem]] = [:]   // calendar ID → last events that loaded
+    private var order: [String] = []                  // ticked calendars, in Google's order
+    private var declined = Set<String>()              // declined by you, hidden on every calendar
+    private var refreshing = false
+    private var session = 0                           // bumped on sign in / out, so old replies are ignored
 
-    var hasAccess: Bool { eventsAccess || remindersAccess }
+    /// The saved OAuth client, so Settings can prefill it.
+    var savedClient: (id: String, secret: String) {
+        (auth.credentials?.clientID ?? "", auth.credentials?.clientSecret ?? "")
+    }
 
     /// Minutes before an event to drop the notch (0 = off).
     var leadMinutes: Int { UserDefaults.standard.object(forKey: "calendarLead") as? Int ?? 5 }
 
     init() {
-        updateStatus()
-        if hasAccess { refresh() }
-        timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            guard let self, self.hasAccess else { return }
-            self.refresh()
+        timers = [
+            Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refresh() }
+            },
+            Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.publish() }
+            }
+        ]
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
+                                                          object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
         }
-        NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
-            self?.refresh()
+        Task {
+            // Off the main thread: after an update macOS may ask before handing over the Keychain item.
+            await auth.restore()
+            guard session == 0 else { return }   // signed in or out meanwhile
+            isConnected = auth.isSignedIn
+            status = auth.keychainProblem
+            refresh()
         }
     }
 
-    private func updateStatus() {
-        let e = EKEventStore.authorizationStatus(for: .event)
-        let r = EKEventStore.authorizationStatus(for: .reminder)
-        eventsAccess = (e == .fullAccess)
-        remindersAccess = (r == .fullAccess)
-        denied = (e == .denied || e == .restricted) && (r == .denied || r == .restricted)
-    }
-
-    func requestAccess() {
-        store.requestFullAccessToEvents { [weak self] _, _ in
-            guard let self else { return }
-            self.store.requestFullAccessToReminders { _, _ in
-                DispatchQueue.main.async {
-                    self.updateStatus()
-                    self.refresh()
+    func signIn(clientID: String, clientSecret: String) {
+        reset()
+        status = "Waiting for Google in your browser…"
+        let mine = session
+        Task {
+            do {
+                try await auth.signIn(clientID: clientID.trimmingCharacters(in: .whitespacesAndNewlines),
+                                      clientSecret: clientSecret.trimmingCharacters(in: .whitespacesAndNewlines))
+                guard mine == session else { return }
+                status = auth.keychainProblem
+                isConnected = true
+                refresh()
+            } catch {
+                guard mine == session else { return }
+                switch error {
+                case GoogleAuthError.denied: status = "Google sign-in was cancelled"
+                case GoogleAuthError.timedOut: status = "Sign-in timed out, try again"
+                case GoogleAuthError.server(let message): status = message
+                default: status = error.localizedDescription
                 }
             }
         }
     }
 
-    func openPrivacySettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
-            NSWorkspace.shared.open(url)
-        }
+    func signOut() {
+        reset()
+        isConnected = false
+        status = nil
+        Task { await auth.signOut() }
+    }
+
+    private func reset() {
+        session += 1
+        refreshing = false
+        cache = [:]
+        order = []
+        declined = []
+        items = []
     }
 
     func refresh() {
-        updateStatus()
-        let cal = Calendar.current
-        let now = Date()
-        guard let endOfTomorrow = cal.date(byAdding: .day, value: 2, to: cal.startOfDay(for: now)) else { return }
-
-        if eventsAccess {
-            let pred = store.predicateForEvents(withStart: cal.startOfDay(for: now), end: endOfTomorrow, calendars: nil)
-            eventItems = store.events(matching: pred)
-                .filter { ($0.endDate ?? now) > now && $0.status != .canceled }
-                .map { ev in
-                    AgendaItem(id: "e-" + (ev.calendarItemIdentifier) + "-\(ev.startDate.timeIntervalSince1970)",
-                               title: ev.title ?? "Untitled event",
-                               start: ev.startDate, end: ev.endDate, allDay: ev.isAllDay,
-                               isReminder: false, color: ev.calendar?.color,
-                               location: ev.location?.isEmpty == false ? ev.location : nil,
-                               joinURL: Self.findJoinURL(ev))
-                }
-        } else {
-            eventItems = []
+        guard isConnected, !refreshing else { return }
+        refreshing = true
+        let mine = session
+        Task {
+            await load(mine)
+            if mine == session { refreshing = false }
         }
-
-        if remindersAccess {
-            let pred = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: endOfTomorrow, calendars: nil)
-            store.fetchReminders(matching: pred) { [weak self] rems in
-                let mapped: [AgendaItem] = (rems ?? []).prefix(30).map { r in
-                    let comps = r.dueDateComponents
-                    let due = comps.flatMap { cal.date(from: $0) }
-                    let hasTime = comps?.hour != nil
-                    return AgendaItem(id: "r-" + r.calendarItemIdentifier, title: r.title ?? "Reminder",
-                                      start: due, end: nil, allDay: !hasTime, isReminder: true,
-                                      color: r.calendar?.color, location: nil, joinURL: nil)
-                }
-                DispatchQueue.main.async {
-                    self?.reminderItems = mapped
-                    self?.merge()
-                }
-            }
-        } else {
-            reminderItems = []
-        }
-        merge()
     }
 
-    private func merge() {
-        let all = (eventItems + reminderItems).sorted { a, b in
-            let da = a.start ?? .distantFuture, db = b.start ?? .distantFuture
-            if Calendar.current.isDate(da, inSameDayAs: db), a.allDay != b.allDay { return a.allDay }
-            return da < db
+    private struct APIError: Error { let message: String }
+
+    private func get(_ url: URL) async throws -> Data {
+        var req = URLRequest(url: url)
+        req.setValue("Bearer \(try await auth.accessToken())", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: req)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if code == 200 { return data }
+        if code == 401 { auth.expireAccessToken() }   // next try refreshes, or asks to sign in again
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let message = (json?["error"] as? [String: Any])?["message"] as? String
+        throw APIError(message: code == 403 ? (message ?? "Google refused access") : "Can't reach Google Calendar")
+    }
+
+    private func load(_ mine: Int) async {
+        struct CalendarList: Decodable { let items: [GoogleCalendarRef] }
+        let cal = Calendar.current
+        let from = cal.startOfDay(for: Date())
+        guard let to = cal.date(byAdding: .day, value: 2, to: from) else { return }
+        var problem: String?
+        do {
+            let url = URL(string: "\(GoogleCalendarAPI.base)/users/me/calendarList?maxResults=250")!
+            let list = GoogleCalendarAPI.ticked(try JSONDecoder().decode(CalendarList.self, from: try await get(url)).items)
+            var freshDeclined = Set<String>()
+            var fresh: [String: [AgendaItem]] = [:]
+            for c in list {
+                do {
+                    let data = try await get(GoogleCalendarAPI.eventsURL(calendarID: c.id, from: from, to: to))
+                    fresh[c.id] = try GoogleCalendarAPI.parseEvents(data, color: c.backgroundColor.flatMap(Self.color),
+                                                                    now: Date())
+                    if c.primary == true { freshDeclined = try GoogleCalendarAPI.declinedIDs(data) }
+                } catch GoogleAuthError.signInAgain {
+                    throw GoogleAuthError.signInAgain
+                } catch {
+                    fresh[c.id] = cache[c.id]   // keep what we had
+                    if c.primary == true { freshDeclined = declined }
+                    problem = (error as? APIError)?.message ?? "Can't reach Google Calendar"
+                }
+            }
+            guard mine == session else { return }
+            order = list.map(\.id)
+            cache = fresh
+            declined = freshDeclined
+        } catch GoogleAuthError.signInAgain {
+            guard mine == session else { return }
+            reset()
+            isConnected = false
+            status = "Sign in again"
+            return
+        } catch {
+            problem = (error as? APIError)?.message ?? "Can't reach Google Calendar"
         }
-        let top = Array(all.prefix(25))
+        guard mine == session else { return }
+        status = problem ?? auth.keychainProblem
+        publish()
+    }
+
+    private func publish() {
+        let now = Date()
+        let lists = order.map { (cache[$0] ?? []).filter { ($0.end ?? $0.start ?? now) > now } }
+        let top = GoogleCalendarAPI.merge(lists, hiding: declined)
         if top != items { items = top }
         checkAlerts()
     }
@@ -133,33 +172,19 @@ final class CalendarService: ObservableObject {
         for item in items {
             guard let start = item.start, !item.allDay else { continue }
             let until = start.timeIntervalSince(now)
-            if !item.isReminder, lead > 0, until > 0, until <= lead, !alerted.contains(item.id + "-soon") {
-                alerted.insert(item.id + "-soon")
-                onSoon?(item, false)
+            if lead > 0, until > 0, until <= lead, !alerted.contains(item.id + "-soon") {
+                if onSoon?(item, false) == true { alerted.insert(item.id + "-soon") }
             }
-            if until <= 0, until > -90, !alerted.contains(item.id + "-now") {
-                alerted.insert(item.id + "-now")
-                onSoon?(item, true)
+            // 5 minutes, so it survives a short open panel or waking from sleep.
+            if until <= 0, until > -300, !alerted.contains(item.id + "-now") {
+                if onSoon?(item, true) == true { alerted.insert(item.id + "-now") }
             }
         }
     }
 
-    /// Finds a Zoom / Meet / Teams / Webex… link in the event.
-    static func findJoinURL(_ ev: EKEvent) -> URL? {
-        let hosts = ["zoom.us", "meet.google.com", "teams.microsoft.com", "teams.live.com",
-                     "webex.com", "whereby.com", "meet.jit.si", "gotomeeting.com", "facetime.apple.com"]
-        func match(_ u: URL) -> Bool {
-            guard let scheme = u.scheme?.lowercased(), scheme == "https" || scheme == "http",
-                  let host = u.host?.lowercased() else { return false }
-            return hosts.contains { host == $0 || host.hasSuffix("." + $0) }
-        }
-        if let u = ev.url, match(u) { return u }
-        let text = [ev.location, ev.notes].compactMap { $0 }.joined(separator: "\n")
-        guard !text.isEmpty,
-              let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
-        for m in detector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-            if let u = m.url, match(u) { return u }
-        }
-        return nil
+    private static func color(_ hex: String) -> NSColor? {
+        guard hex.hasPrefix("#"), hex.count == 7, let v = Int(hex.dropFirst(), radix: 16) else { return nil }
+        return NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255,
+                       blue: CGFloat(v & 255) / 255, alpha: 1)
     }
 }

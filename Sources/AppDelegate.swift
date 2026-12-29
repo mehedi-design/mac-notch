@@ -2,9 +2,9 @@ import AppKit
 import SwiftUI
 import Combine
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let vm = NotchViewModel()
-    let music = MusicService()
     let location = LocationService()
     lazy var prayer = PrayerService(location: location)
     let stats = SystemStats()
@@ -63,7 +63,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let root = NotchRootView(vm: vm)
             .environmentObject(vm)
-            .environmentObject(music)
             .environmentObject(prayer)
             .environmentObject(location)
             .environmentObject(stats)
@@ -143,15 +142,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.vm.showPeek(PeekMessage(icon: "checkmark.circle.fill", text: "Done: \(title)", color: .green))
         }
 
-        vm.$state
-            .removeDuplicates()
-            .sink { [weak self] st in
-                guard let self else { return }
-                self.music.panelOpen = (st == .open)
-                if st == .open { self.music.refreshSessions() }
-            }
-            .store(in: &bag)
-
         progress.$items
             .map { CGFloat(min($0.count, 2)) * 26 }
             .removeDuplicates()
@@ -180,17 +170,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         calendar.onSoon = { [weak self] item, now in
-            guard let self else { return }
-            let color = item.color.map { Color(nsColor: $0) } ?? .cyan
-            if item.isReminder {
-                self.vm.showPeek(PeekMessage(icon: "checklist", text: "Reminder: \(item.title)", color: color), seconds: 8)
-            } else if now {
-                self.vm.showPeek(PeekMessage(icon: item.joinURL != nil ? "video.fill" : "calendar",
-                                             text: "Starting now: \(item.title)", color: color), seconds: 8)
-            } else if let s = item.start {
-                self.vm.showPeek(PeekMessage(icon: item.joinURL != nil ? "video.fill" : "calendar",
-                                             text: "\(item.title) in \(Fmt.countdown(s.timeIntervalSinceNow))", color: color), seconds: 8)
+            guard let self else { return false }
+            let text: String
+            if now {
+                text = "Starting now: \(item.title)"
+            } else {
+                text = "\(item.title) in \(Fmt.countdown(item.start?.timeIntervalSinceNow ?? 0))"
             }
+            return self.vm.showPeek(PeekMessage(icon: item.joinURL != nil ? "video.fill" : "calendar", text: text,
+                                                color: item.color.map { Color(nsColor: $0) } ?? .cyan,
+                                                joinURL: item.joinURL),
+                                    seconds: item.joinURL != nil ? 30 : 8, keepIfBlocked: false)
         }
 
         updater.onAvailable = { [weak self] v in
@@ -232,7 +222,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         aboutWindow?.makeKeyAndOrderFront(nil)
     }
 
+    /// NotchAll has no menu bar, so ⌘X/C/V/A need a hidden Edit menu to work in Settings.
+    private func installEditMenu() {
+        guard NSApp.mainMenu == nil else { return }
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let item = NSMenuItem()
+        item.submenu = edit
+        let main = NSMenu()
+        main.addItem(item)
+        NSApp.mainMenu = main
+    }
+
     func showSettings() {
+        installEditMenu()
         if settingsWindow == nil {
             let view = SettingsView(model: settingsModel)
                 .environmentObject(prayer)

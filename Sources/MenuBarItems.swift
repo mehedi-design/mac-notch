@@ -28,6 +28,10 @@ final class MenuBarItemsService: ObservableObject {
     func requestPermission() {
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
+        // macOS shows that prompt only sometimes (not once the app is already listed), so open the pane too.
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
         permissionTimer?.invalidate()
         var tries = 0
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] t in

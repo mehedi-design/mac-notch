@@ -45,6 +45,7 @@ struct PeekMessage: Equatable {
     var color: Color
     var level: Double? = nil     // shows a bar (volume / brightness)
     var notif: NotifItem? = nil  // shows a notification banner
+    var joinURL: URL? = nil      // shows a meeting banner with a Join button
 }
 
 enum NotchGeometry {
@@ -80,6 +81,7 @@ final class NotchViewModel: ObservableObject {
     var requestClose: (() -> Void)?
     var openAbout: (() -> Void)?
     private var peekWork: DispatchWorkItem?
+    private var held: [(PeekMessage, Double)] = []   // blocked by a Join banner, shown after it
 
     var openSize: CGSize {
         let tabExtra: CGFloat = tab == .shelf ? 100 : (tab == .notifications ? 70 : 0)
@@ -105,22 +107,43 @@ final class NotchViewModel: ObservableObject {
         if peek?.level != nil {
             return CGSize(width: max(notchSize.width + 2 * Self.wing, 340), height: notchSize.height + 30)
         }
+        if peek?.joinURL != nil {
+            return CGSize(width: max(notchSize.width + 2 * Self.wing, 420), height: notchSize.height + 44)
+        }
         return CGSize(width: max(notchSize.width + 2 * Self.wing, 380), height: notchSize.height + 34)
     }
 
     var openNow: (() -> Void)?
 
-    func showPeek(_ message: PeekMessage, seconds: Double = 3.5) {
-        guard state != .open else { return }
+    /// False when it wasn't shown: the panel is open, or a meeting's Join banner is up.
+    /// Blocked by a banner, it is shown afterwards (volume / brightness bars excepted);
+    /// pass `keepIfBlocked: false` if the caller offers it again itself.
+    @discardableResult
+    func showPeek(_ message: PeekMessage, seconds: Double = 3.5, keepIfBlocked: Bool = true) -> Bool {
+        guard state != .open else { return false }
+        if peek?.joinURL != nil {
+            if keepIfBlocked, message.level == nil { held = Array((held + [(message, seconds)]).suffix(10)) }
+            return false
+        }
         peekWork?.cancel()
         peek = message
         state = .peek
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.state == .peek else { return }
-            self.state = .closed
-            self.peek = nil
+            self.dismissPeek()
         }
         peekWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+        return true
+    }
+
+    func dismissPeek() {
+        peekWork?.cancel()
+        peek = nil
+        if state == .peek { state = .closed }
+        if state == .closed, !held.isEmpty {
+            let (message, seconds) = held.removeFirst()
+            showPeek(message, seconds: seconds)
+        }
     }
 }
